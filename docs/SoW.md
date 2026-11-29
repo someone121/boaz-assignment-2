@@ -54,9 +54,9 @@ Academic lectures often suffer from slow manual roll-call, low real-time student
 
 | Role | Member | Responsibilities |
 | :--- | :--- | :--- |
-| **Backend & CV / AI Lead** | **TODO:** Fill in team member name | FastAPI routers, SQLite migrations, `AttendanceManager`, `AIServiceAgent`, `pytest` suite |
-| **Frontend & UX Lead** | **TODO:** Fill in team member name | Tailwind UI, `api.js`, `ws.js`, offline queue, mobile QR flows, `DEMO.md` execution |
-| **Architecture & QA Lead** | **TODO:** Fill in team member name | Design docs, Mermaid diagrams, Docker Compose testing, real-world tool benchmarks |
+| **Backend & CV / AI Lead** | **Ron Perelman & Shlomo Tusia Cohen** *(Shared)* | FastAPI routers, SQLite migrations, `AttendanceManager`, `AIServiceAgent`, `pytest` suite |
+| **Frontend & UX Lead** | **Ron Perelman** | Tailwind UI, `api.js`, `ws.js`, offline queue, mobile QR flows, `DEMO.md` execution |
+| **Architecture, Docs & QA Lead** | **Shlomo Tusia Cohen** | Design docs, Mermaid diagrams, Docker Compose testing, real-world tool benchmarks |
 
 ---
 
