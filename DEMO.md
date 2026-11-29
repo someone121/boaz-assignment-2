@@ -29,7 +29,7 @@ PowerShell can make a random key: `[Convert]::ToBase64String((1..32 | ForEach-Ob
 
 - [ ] **AI key set and tested:** Verify `.env` has a valid `GEMINI_API_KEY` (or `AI_PROVIDER=openai` with `OPENAI_API_KEY`) for LLM summaries, reviews and audio transcription. Without a key, `.vtt`/`.srt`/`.txt` summaries and `[Non-LLM Static Analysis]` reviews work offline.
 - [ ] **AI results pre-generated** (see *Pre-Class: Pre-Generate the AI Results* below). Done the day before, not 5 minutes before.
-- [ ] **`PUBLIC_BASE_URL` set to your LAN IP:** Find your IPv4 address (`ipconfig` on Windows / `hostname -I` on Linux/macOS) and set `PUBLIC_BASE_URL=http://<LAN_IP>:8000` in `.env` before `docker compose up -d`. Then open the Lecturer Dashboard on **`http://localhost:8000/`** — this lets the browser webcam (`getUserMedia`) work on `localhost` while student QR codes point phones to `<LAN_IP>:8000`.
+- [ ] **Phone address checked:** run `.\start.ps1` (it detects the LAN address and writes `PUBLIC_BASE_URL`). On the dashboard, **Change address → Test** says *OK*, and a test phone opens the URL printed under a QR code. See *Getting Phones Connected* below.
 - [ ] **Firewall port `8000` open:** Ensure inbound TCP port `8000` is allowed on your local firewall for the classroom Wi-Fi profile.
 - [ ] **Sample assets ready in `data/samples/`:**
   - Sample classroom photo (`.jpg`/`.png`) for **Count People in Class Photo**.
@@ -73,20 +73,38 @@ python -c "from app.services.llm import get_llm, chat; l = get_llm(); print(l.la
 
 ## Pre-Demo Setup (2 minutes before class)
 
-1. **Start the server on your laptop:**
+1. **Start the server on your laptop** (from the repo folder):
    ```powershell
-   .\start.ps1            # docker compose up -d + health check + security check
-   # .\start.ps1 -Tunnel  # public HTTPS tunnel (refused while security defaults are in place)
-   # OR without Docker:
-   # python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   .\start.ps1
+   # If Windows blocks scripts ("running scripts is disabled on this system"):
+   powershell -ExecutionPolicy Bypass -File .\start.ps1
    ```
-2. **Find your LAN IP** (so student phones on the same Wi-Fi can scan QR codes):
-   - Windows: `ipconfig` (look for IPv4 Address, e.g. `192.168.1.42`)
-   - macOS/Linux: `hostname -I`
-3. **Open the Lecturer Dashboard via LAN IP** (not `localhost`!):
-   - Navigate to `http://<LAN_IP>:8000/`
-   - Sign in as Lecturer: ID `111111111` (or your `DEFAULT_LECTURER_ID`) with the `DEFAULT_LECTURER_PASSWORD` you set in `.env` (`admin123` only if you kept the private-LAN default)
+   It detects your LAN address, writes `PUBLIC_BASE_URL` and `HOST_LAN_IPS` to `.env`, runs `docker compose up -d`, waits for `/api/health`, opens the lecturer dashboard, and prints the address phones use. Without Docker: `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` and set `PUBLIC_BASE_URL` yourself.
+2. **Sign in on `http://localhost:8000/lecturer_dashboard`** (the webcam needs `localhost` or https): ID `111111111` (or your `DEFAULT_LECTURER_ID`) with the `DEFAULT_LECTURER_PASSWORD` you set in `.env` (`admin123` only if you kept the private-LAN default). QR codes still point phones at the LAN address shown in the **Phone address for QR codes** bar.
+3. **Check the phone address** in that bar. If it shows *"Phones can't open localhost — choose a LAN address"*, open **Change address**, pick a detected address (the QR codes are redrawn at once) and press **Test**.
 4. **Optional:** Seed the class roster in **Tab 4 → Import Student Roster** using a CSV/XLSX of student first names (no ID numbers needed).
+
+---
+
+## Getting Phones Connected
+
+Every QR code shows its exact address underneath (with a **Copy** button). Phones must be able to reach that address.
+
+**Normal case: laptop and phones on the same Wi-Fi.** `.\start.ps1` picks the adapter that has the default route (skipping Hyper-V/WSL/Docker/VPN adapters). If you have several networks, **Change address** lists every detected address; **Test** checks it from the laptop.
+
+**Campus Wi-Fi with client isolation.** Many campus and guest networks (e.g. eduroam) block devices from talking to each other. Then **Test** says *OK* on the laptop, but phones time out. Use a hotspot or the tunnel instead.
+
+**Hotspot (works without campus Wi-Fi):**
+- *Phone hotspot:* turn on the hotspot on your phone, connect the laptop and the students' phones to it, then run `.\start.ps1` again. A phone hotspot usually allows about 10 devices.
+- *Windows Mobile Hotspot:* Settings → Network & internet → Mobile hotspot → On (share the laptop's connection). Phones join the laptop's network, and the laptop's address there is usually `192.168.137.1`. Run `.\start.ps1` again.
+- After **any** network change, re-run `.\start.ps1`: it detects the new address, updates `.env` and the QR codes. An address you chose by hand on the old network is replaced automatically.
+
+**Public tunnel (phones on mobile data, or isolated Wi-Fi):**
+1. Install cloudflared once: `winget install --id Cloudflare.cloudflared`.
+2. Make sure `SECRET_KEY` and `DEFAULT_LECTURER_PASSWORD` are not defaults (see *Security Before the First Start*). Otherwise the script refuses.
+3. Run `.\start.ps1 -Tunnel`. It starts a Cloudflare quick tunnel and uses its `https://….trycloudflare.com` address in the QR codes. The address changes every time. Keep the window open; **Ctrl+C** stops the tunnel and switches the QR codes back to the LAN address. Without cloudflared it warns and continues on the LAN only.
+
+**Tell the students:** if the phone asks whether the browser may *find and connect to devices on your local network*, tap **Allow**. If a page doesn't load, check that the phone is on the same Wi-Fi or hotspot as the laptop, not on mobile data (unless you use the tunnel).
 
 ---
 

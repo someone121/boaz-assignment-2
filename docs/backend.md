@@ -56,7 +56,8 @@ All settings live in [app/config.py](../app/config.py) and are read **once, at i
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini key. Calls go through the `openai` SDK and Gemini's OpenAI-compatibility endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`). Audio is transcribed by sending 5-minute WAV chunks as `input_audio`. |
 | `AI_MODEL` | *(provider default)* | Chat model. Defaults: `gemini-3.5-flash-lite` (Gemini; answers in seconds), `gpt-4o-mini` (OpenAI). Optional: `gemini-3.8-flash`, higher quality but slower (minutes per call in our tests) with a tighter free-tier daily quota. See [tools-report.md §3](tools-report.md). |
 | `OPENAI_API_KEY` | *(empty)* | Optional alternative provider. With `AI_PROVIDER=openai`, audio uses the Whisper API (`whisper-1`). |
-| `PUBLIC_BASE_URL` | *(empty)* | Base URL put into QR codes (e.g. `http://192.168.1.42:8000` or a tunnel URL). Empty: the browser's own origin. Exposed to the frontend via `GET /api/config`. |
+| `PUBLIC_BASE_URL` | *(empty)* | Phone address put into QR codes (e.g. `http://192.168.1.42:8000` or a tunnel URL), written by `start.ps1`. Empty: the browser's own origin. A lecturer's choice in the dashboard overrides it until it changes. Exposed via `GET /api/config`. |
+| `HOST_LAN_IPS` / `HOST_LAN_PORT` | *(empty)* / `8000` | LAN IPv4 addresses of the Windows host (written by `start.ps1`; the container can't see them), offered as `candidates` in `GET /api/config`. |
 | `DEMO_MODE` | `false` | When `true`, empty session reports return preview demo numbers (`is_mock_data: true`). |
 | `VIDEO_SAMPLE_INTERVAL_SECONDS` | `5` | OpenCV frame sampling interval for uploaded attendance videos. |
 | `MAX_IMAGE_UPLOAD_MB` / `MAX_MEDIA_UPLOAD_MB` / `MAX_DOCUMENT_UPLOAD_MB` | `20` / `1024` / `10` | Upload size limits for photos, audio/video recordings, and .xlsx/.csv/.vtt/.srt/.txt/.md files. Larger uploads get 400. |
@@ -119,6 +120,7 @@ SQLite connections run with `journal_mode=WAL`, `foreign_keys=ON` and `busy_time
 | `forum_comments` | `ForumComment` | Replies to course threads (cascade-deleted with the post). |
 | `lecture_summaries` | `LectureSummary` | AI summaries and their transcript. |
 | `homework_reviews` | `HomeworkReview` | AI homework scores and feedback. |
+| `app_settings` | `AppSetting` | Key/value settings that survive restarts: the lecturer's chosen phone address (`public_base_url`) and the `PUBLIC_BASE_URL` it was chosen against. |
 
 All timestamps are stored as naive UTC (`models.utcnow()`).
 
@@ -152,7 +154,8 @@ Bodies are JSON unless marked **form** (`multipart/form-data`). Errors return `{
 | Method | Path | Body / params | Returns |
 | :--- | :--- | :--- | :--- |
 | GET | `/api/health` | | `{status, app, version, database}` |
-| GET | `/api/config` | | `{public_base_url, demo_mode}` (used by `lecturer.js` for QR links) |
+| GET | `/api/config` | | `{public_base_url, candidates[], demo_mode}`: the phone address for QR codes and the detected LAN addresses |
+| POST | `/api/config/public-base-url` | `{user_id, url}` | Lecturer only (`401` unknown user, `403` not a lecturer). `url` must be `http(s)://host[:port]` (`400` otherwise); `""` returns to `PUBLIC_BASE_URL`. Stored in `app_settings`, so it survives restarts; ignored once `PUBLIC_BASE_URL` changes (new network via `start.ps1`) |
 | POST | `/api/auth/login` | `{id_number \| user_id, full_name?, role?, password?, email?}` | User profile. `400` no ID / lecturer without password, `401` wrong password, `403` role mismatch |
 | POST | `/api/session/start` | `{course_name, course_id?, lecturer_id?}` | New active session |
 | GET | `/api/sessions` | | All sessions, newest first |

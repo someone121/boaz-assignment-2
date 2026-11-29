@@ -2,6 +2,14 @@
  * Shared warm UI helpers: escaping, cozy Toast notifications, empty states, and file validation.
  */
 
+/**
+ * Full URL a phone opens from a QR code: phone address + QR path, joined with exactly one slash.
+ * Same rule as app/services/public_url.build_qr_url (tests/test_public_url.py checks both).
+ */
+export function buildQrUrl(base, qrPath) {
+  return `${String(base || "").replace(/\/+$/, "")}/${String(qrPath || "").replace(/^\/+/, "")}`;
+}
+
 export function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text ?? "";

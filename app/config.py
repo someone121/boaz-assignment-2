@@ -65,6 +65,9 @@ class Settings:
     DEMO_MODE: bool = os.getenv("DEMO_MODE", "").lower() in {"1", "true", "yes"}
     VIDEO_SAMPLE_INTERVAL_SECONDS: int = int(os.getenv("VIDEO_SAMPLE_INTERVAL_SECONDS", "5"))
     PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    # LAN IPv4 addresses of the Windows host, written to .env by start.ps1 (the container can't see them).
+    HOST_LAN_IPS: str = os.getenv("HOST_LAN_IPS", "").strip()
+    HOST_LAN_PORT: str = os.getenv("HOST_LAN_PORT", "8000").strip() or "8000"
     # Test-environment switches. Read from the process environment only (never from .env),
     # so the demo cannot pick them up by accident. See docs/testing-strategy.md.
     LOOMED_ENV: str = os.getenv("LOOMED_ENV", "").strip().lower()

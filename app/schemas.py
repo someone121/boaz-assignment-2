@@ -261,3 +261,10 @@ class HomeworkReviewRequest(BaseModel):
     session_id: Optional[str] = None
     student_id: Optional[str] = None
     repo_urls: list[str] = Field(..., min_length=1)
+
+
+class PublicBaseUrlUpdate(BaseModel):
+    """A lecturer's choice of the phone address used in QR codes ("" = back to PUBLIC_BASE_URL)."""
+
+    user_id: str = Field(..., min_length=1, max_length=20)
+    url: str = Field(default="", max_length=300)

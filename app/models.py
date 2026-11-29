@@ -295,3 +295,13 @@ class HomeworkReview(Base):
     # "<provider> / <model>" whenever an LLM was involved (e.g. "gemini / gemini-3.5-flash-lite").
     ai_model: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class AppSetting(Base):
+    """Small key/value settings that must survive restarts (e.g. the lecturer's chosen phone address)."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

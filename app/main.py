@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import STATIC_DIR, settings
 from app.database import SessionLocal, get_db, init_db
 from app.models import Course, LectureSession, Student, User, utcnow
-from app.routers import ai, attendance, courses, forum, polls, quiz, ws
+from app.routers import ai, attendance, config as config_router, courses, forum, polls, quiz, ws
 from app.schemas import (
     LoginRequest,
     SessionReportResponse,
@@ -135,6 +135,7 @@ app.add_middleware(
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+app.include_router(config_router.router)
 app.include_router(attendance.router)
 app.include_router(courses.router)
 app.include_router(quiz.router)
@@ -202,15 +203,6 @@ def health_check(db: Session = Depends(get_db)) -> dict:
         # Only set in the test environment, so scripts can refuse to touch anything else.
         **({"environment": settings.LOOMED_ENV} if settings.LOOMED_ENV else {}),
         **({"ai_mock": True} if settings.AI_MOCK else {}),
-    }
-
-
-@app.get("/api/config", tags=["Core"])
-def get_public_config() -> dict:
-    """Return frontend runtime configuration such as PUBLIC_BASE_URL for QR links."""
-    return {
-        "public_base_url": settings.PUBLIC_BASE_URL,
-        "demo_mode": settings.DEMO_MODE,
     }
 
 

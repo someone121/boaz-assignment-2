@@ -27,6 +27,7 @@
 | `code_similarity.py` (`normalize_tokens`, `similarity_matrix`, `similarity_tier`) | `tests/test_upload_validation.py`, `tests/test_phase1_features.py` |
 | `uploads.py` (`read_validated`, content checks) & `VisionTracker` mock rule (`ALLOW_MOCK_DETECTOR`) | `tests/test_upload_validation.py` |
 | Branding (`Loomed` name, favicon, wordmark) | `tests/test_branding.py` |
+| `public_url.py`, `routers/config.py` (phone address, URL validation, QR URL builder incl. the JS `buildQrUrl`) | `tests/test_public_url.py` |
 | `ConnectionManager` & `routers/ws.py` | `tests/test_websocket.py`, `tests/test_phase1_features.py` |
 | `routers/courses.py` (`Course`, `Enrollment`, roster import) | `tests/test_courses_and_enrollment.py`, `tests/test_phase1_features.py` |
 | `routers/forum.py` (`ForumPost`, `ForumComment`) | `tests/test_course_forum.py`, `tests/test_phase1_features.py` |

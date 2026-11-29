@@ -39,14 +39,15 @@ These were found missing during end-to-end testing with invented data and are de
 
 ### F1: Attendance & Quizzes
 - **FR-1.1:** The system shall ingest classroom images and browser webcam frames (`POST /api/attendance/frame`) and run YOLOv8n + ByteTrack person tracking (falling back to mock only if YOLO cannot load).
-- **FR-1.2:** For uploaded videos (`.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`), the system shall sample frames via OpenCV every `N` seconds and run YOLO + ByteTrack, reporting `detector_mode: "yolo_video"`.
+- **FR-1.2:** For uploaded videos (`.mp4`, `.mov`, `.avi`), the system shall sample frames via OpenCV every `N` seconds and run YOLO + ByteTrack, reporting `detector_mode: "yolo_video"`.
 - **FR-1.3:** `AttendanceManager` shall evaluate dwell eligibility using a `PresencePolicy` strategy (`PercentagePresencePolicy` ≥ 70% default, or `FixedTimePresencePolicy`).
 - **FR-1.4:** `GET /api/sessions/{session_id}/report` shall return real counts, or zeros with `no_data: true` when no data exists (returning mock numbers only when `DEMO_MODE=true`).
 - **FR-1.5:** Lecturers shall trigger a short-lived self check-in QR (`POST /api/attendance/checkin/trigger`); students shall scan `/checkin/{token}` and submit `"I'm here"` (`POST /api/attendance/checkin/submit`).
 - **FR-1.6:** The system shall export unified attendance (camera + self check-in) to both `.csv` (`/api/attendance/export`) and `.xlsx` (`/api/attendance/export-xlsx`) with columns `student_id, name, checked_in_at, camera_dwell_minutes, presence_status, source`.
 - **FR-1.7:** `POST /api/attendance/count-photo` shall count people in a single class photo and return bounding boxes and an annotated image.
 - **FR-1.8:** Lecturers shall upload `.xlsx` quiz banks, trigger 300-second QR tokens (`/s/{token}`), receive exhaustion alerts, and view live `QUIZ_UPDATE` charts; late submissions shall be rejected (`403` / `410`).
-- **FR-1.9:** `GET /api/config` shall expose `PUBLIC_BASE_URL` so QR codes can target the host's LAN IP while the lecturer keeps `http://localhost:8000` open for browser webcam (`getUserMedia`) access.
+- **FR-1.9:** `GET /api/config` shall expose the phone address (`PUBLIC_BASE_URL`) and the host's detected LAN addresses (`candidates`) so QR codes target an address phones can reach while the lecturer keeps `http://localhost:8000` open for webcam access. Because the container only sees its own IP, `start.ps1` on the Windows host shall detect the default-route adapter's IPv4 (skipping virtual/VPN/link-local adapters), write `PUBLIC_BASE_URL` and `HOST_LAN_IPS` to `.env`, and with `-Tunnel` use a Cloudflare quick tunnel's https address (subject to NFR-6 security checks).
+- **FR-1.10:** A lecturer shall be able to change the phone address (`POST /api/config/public-base-url`, lecturer only, validated as `http(s)://host[:port]`). The choice shall persist across restarts (`app_settings`) until `PUBLIC_BASE_URL` changes. Every quiz and check-in QR shall show its exact URL with a copy button, the dashboard shall offer the detected addresses, a custom address and a reachability **Test**, redraw visible QR codes immediately, and warn "Phones can't open localhost — choose a LAN address" when opened on localhost without a phone address.
 
 ### F2: Comments, Course Forum & Suggestions
 - **FR-2.1:** Lecturers and approved students shall read and create course-scoped threads and replies (`GET/POST /api/courses/{id}/posts`, `POST /api/posts/{id}/comments`).
@@ -101,6 +102,7 @@ These were found missing during end-to-end testing with invented data and are de
 | :--- | :--- | :--- | :--- |
 | FR-1.1 – FR-1.4 | UC-1 | `VisionTracker`, `AttendanceManager`, `app/main.py` | `test_sessions_attendance_ai.py`, `test_presence_policy.py` |
 | FR-1.5 – FR-1.7 | UC-2, UC-3 | `attendance.py`, `AttendanceManager` | `test_phase1_features.py` |
+| FR-1.9 – FR-1.10 | UC-2, UC-4 | `public_url.py`, `routers/config.py`, `AppSetting`, `start.ps1`, `lecturer.js` | `test_public_url.py` |
 | FR-1.8 | UC-4 | `TimedTokenManager`, `QuizSessionManager` | `test_quiz_tokens.py`, `test_quiz_and_polls_api.py`, `test_api_integration.py` |
 | FR-2.1 – FR-2.4 | UC-5, UC-6 | `forum.py`, `ws_manager.py`, `forum.js`, `student.js` | `test_course_forum.py`, `test_phase1_features.py` |
 | FR-3.1 – FR-3.2 | UC-7 | `polls.py`, `poll_service.py` | `test_quiz_and_polls_api.py`, `test_phase1_features.py` |

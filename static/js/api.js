@@ -47,6 +47,9 @@ export const api = {
   getConfig() {
     return apiClient.get("/api/config").then((r) => r.data);
   },
+  setPublicBaseUrl(userId, url) {
+    return apiClient.post("/api/config/public-base-url", { user_id: userId, url }).then((r) => r.data);
+  },
   login(payload) {
     return apiClient.post("/api/auth/login", payload).then((r) => r.data);
   },

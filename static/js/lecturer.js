@@ -4,6 +4,7 @@
 
 import { api } from "./api.js";
 import {
+  buildQrUrl,
   escapeHtml,
   renderEmptyState,
   renderSafeMarkdown,
@@ -23,6 +24,8 @@ if (!currentUser || currentUser.role !== "lecturer") {
 const state = {
   sessionId: null,
   publicBaseUrl: "",
+  addressCandidates: [],
+  qrPaths: { quiz: null, checkin: null }, // last QR paths, so a new phone address can redraw them
   lecturer: currentUser,
   countdownTimer: null,
   webcamStream: null,
@@ -324,15 +327,8 @@ async function launchQuestion(questionId = null) {
     document.getElementById("active-qr-panel").classList.remove("hidden");
     document.getElementById("active-question-prompt").textContent = res.question_text;
 
-    const baseOrigin = state.publicBaseUrl || window.location.origin;
-    const fullUrl = `${baseOrigin}${res.qr_path}`;
-    const linkEl = document.getElementById("qr-direct-link");
-    linkEl.href = fullUrl;
-    linkEl.textContent = fullUrl;
-
-    const qrWrap = document.getElementById("qr-canvas");
-    qrWrap.innerHTML = "";
-    new QRCode(qrWrap, { text: fullUrl, width: 164, height: 164 });
+    state.qrPaths.quiz = res.qr_path;
+    renderQr("quiz");
 
     updateQuizChart({ A: 0, B: 0, C: 0, D: 0 }, 0);
     startCountdown(res.ttl_seconds || 300);
@@ -836,16 +832,9 @@ function setupAttendance() {
         state.lecturer?.id_number || state.lecturer?.user_id || null,
         300
       );
-      const panel = document.getElementById("checkin-qr-panel");
-      const canvas = document.getElementById("checkin-qr-canvas");
-      const link = document.getElementById("checkin-direct-link");
-      const baseOrigin = state.publicBaseUrl || window.location.origin;
-    const fullUrl = `${baseOrigin}${res.qr_path}`;
-      panel.classList.remove("hidden");
-      canvas.innerHTML = "";
-      new QRCode(canvas, { text: fullUrl, width: 136, height: 136 });
-      link.href = fullUrl;
-      link.textContent = fullUrl;
+      document.getElementById("checkin-qr-panel").classList.remove("hidden");
+      state.qrPaths.checkin = res.qr_path;
+      renderQr("checkin");
       showToast("5-minute self check-in QR is active!", "success");
     } catch (err) {
       showToast(err.friendlyMessage || "Could not create check-in QR", "error");
@@ -1172,13 +1161,132 @@ function setupEnrollments() {
   });
 }
 
+// ---------------------------------------------------------------- phone address for QR codes
+const QR_TARGETS = {
+  quiz: { canvas: "qr-canvas", link: "qr-direct-link", size: 164 },
+  checkin: { canvas: "checkin-qr-canvas", link: "checkin-direct-link", size: 136 },
+};
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
+
+function phoneBase() {
+  return state.publicBaseUrl || window.location.origin;
+}
+
+// Draws (or redraws) a QR code with its exact URL underneath.
+function renderQr(kind) {
+  const target = QR_TARGETS[kind];
+  const path = state.qrPaths[kind];
+  if (!target || !path) return;
+  const fullUrl = buildQrUrl(phoneBase(), path);
+  const canvas = document.getElementById(target.canvas);
+  canvas.innerHTML = "";
+  new QRCode(canvas, { text: fullUrl, width: target.size, height: target.size });
+  const link = document.getElementById(target.link);
+  link.href = fullUrl;
+  link.textContent = fullUrl;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // navigator.clipboard needs https or localhost; plain-http LAN pages use the legacy path.
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  showToast("Address copied.", "success");
+}
+
+function renderPhoneAddress() {
+  document.getElementById("phone-address-current").textContent =
+    state.publicBaseUrl || `${window.location.origin} (this browser's address)`;
+  const onLocalhost = LOCAL_HOSTS.includes(window.location.hostname);
+  document.getElementById("phone-address-warning").classList.toggle("hidden", !(onLocalhost && !state.publicBaseUrl));
+  const select = document.getElementById("phone-address-select");
+  const options = [...state.addressCandidates];
+  if (state.publicBaseUrl && !options.includes(state.publicBaseUrl)) options.unshift(state.publicBaseUrl);
+  select.innerHTML =
+    options.map((u) => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("") +
+    `<option value="__custom__">Custom address…</option>`;
+  select.value = state.publicBaseUrl && options.includes(state.publicBaseUrl) ? state.publicBaseUrl : options[0] || "__custom__";
+  document.getElementById("phone-address-custom").classList.toggle("hidden", select.value !== "__custom__");
+}
+
+function chosenAddress() {
+  const select = document.getElementById("phone-address-select");
+  return select.value === "__custom__" ? document.getElementById("phone-address-custom").value.trim() : select.value;
+}
+
+async function testAddress(url) {
+  const out = document.getElementById("phone-address-test-result");
+  if (!url) {
+    out.textContent = "Enter an address first.";
+    out.className = "font-semibold text-amber-800";
+    return;
+  }
+  out.textContent = "Testing…";
+  out.className = "font-semibold text-[#8c5a3c]";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/api/health`, { mode: "cors", cache: "no-store", signal: ctrl.signal });
+    const body = await res.json();
+    if (!res.ok || body.status !== "ok") throw new Error("not ok");
+    out.textContent = "OK — reachable";
+    out.className = "font-semibold text-emerald-700";
+  } catch {
+    out.textContent = "Unreachable from this computer";
+    out.className = "font-semibold text-rose-700";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function useAddress(url) {
+  try {
+    const cfg = await api.setPublicBaseUrl(state.lecturer?.user_id || state.lecturer?.id_number, url);
+    state.publicBaseUrl = (cfg.public_base_url || "").replace(/\/+$/, "");
+    state.addressCandidates = cfg.candidates || [];
+    renderPhoneAddress();
+    renderQr("quiz");
+    renderQr("checkin");
+    showToast(`QR codes now use ${phoneBase()}`, "success");
+  } catch (err) {
+    showToast(err.friendlyMessage || "Could not change the address", "error");
+  }
+}
+
+function setupPhoneAddress() {
+  renderPhoneAddress();
+  const select = document.getElementById("phone-address-select");
+  select.addEventListener("change", () => {
+    const custom = select.value === "__custom__";
+    document.getElementById("phone-address-custom").classList.toggle("hidden", !custom);
+    if (!custom) useAddress(select.value); // a detected address applies immediately
+  });
+  document.getElementById("phone-address-test").addEventListener("click", () => testAddress(chosenAddress()));
+  document.getElementById("phone-address-use").addEventListener("click", () => useAddress(chosenAddress()));
+  document.getElementById("qr-copy-btn").addEventListener("click", () =>
+    copyText(document.getElementById("qr-direct-link").textContent)
+  );
+  document.getElementById("checkin-copy-btn").addEventListener("click", () =>
+    copyText(document.getElementById("checkin-direct-link").textContent)
+  );
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     const cfg = await api.getConfig();
     state.publicBaseUrl = (cfg.public_base_url || "").replace(/\/+$/, "");
+    state.addressCandidates = cfg.candidates || [];
   } catch {
     state.publicBaseUrl = "";
   }
+  setupPhoneAddress();
   initCharts();
   setupTabs();
   setupAuth();

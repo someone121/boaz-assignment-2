@@ -23,6 +23,7 @@ flowchart TB
         R_Course["routers/courses.py"]
         R_AI["routers/ai.py"]
         R_WS["routers/ws.py"]
+        R_Cfg["routers/config.py (phone address)"]
     end
 
     subgraph Services["Service Layer (app/services/)"]
@@ -35,6 +36,7 @@ flowchart TB
         Sim["code_similarity.py (normalized code, TF-IDF 4-grams, tiers)"]
         LLM["llm.py (AI client + backoff) / llm_json.py (review JSON) / llm_mock.py (test only)"]
         TLS["tls.py (extra CA for AI client + git)"]
+        PubUrl["public_url.py (phone address, LAN candidates, QR URL builder)"]
     end
 
     subgraph Storage["Data & External Services"]
@@ -71,6 +73,9 @@ flowchart TB
     R_Forum --> WSMgr
     R_AI --> AISvc
     R_WS --> WSMgr
+    ApiJS --> R_Cfg
+    R_Cfg --> PubUrl
+    PubUrl --> DB
 
     AttMgr --> DB
     AttMgr --> Files
@@ -104,4 +109,5 @@ flowchart TB
 | **Upload Validation** | `app/services/uploads.py` | Server-side checks for every upload before it is saved or posted: UI-identical extension allowlist (415), size limit (400), content check with Pillow / OpenCV, file signature + ffprobe, openpyxl (400); base-name-only file names | `read_validated`, `check_image`, `check_media`, `check_xlsx`, `check_text` |
 | **Code Similarity** | `app/services/code_similarity.py` | Normalizes code (comments/whitespace removed, identifiers and literals replaced), TF-IDF over token 4-grams, tiers likely copy ≥ 0.85 / review 0.70-0.85 | `normalize_tokens`, `similarity_matrix`, `similarity_tier` |
 | **AI Client** | `app/services/llm.py`, `llm_json.py`, `llm_mock.py`, `tls.py` | Gemini `gemini-3.5-flash-lite` through the OpenAI-compatible endpoint (OpenAI optional); backoff on 429/503/dropped connections, fail-fast on daily quota; lenient + validated review JSON; test-only mock (`AI_MOCK`); extra CA trust | `get_llm`, `chat`, `call_with_backoff`, `parse_review`, `ssl_context` |
+| **Phone Address** | `app/routers/config.py`, `app/services/public_url.py`, `start.ps1` | The address phones use in QR codes: detected on the Windows host by `start.ps1` (`PUBLIC_BASE_URL`, `HOST_LAN_IPS`), changeable by the lecturer (validated, stored in `app_settings`), QR URL builder | `get_public_config`, `update_public_base_url`, `normalize_public_base_url`, `build_qr_url` |
 | **WebSocket Manager** | `app/services/ws_manager.py`, `routers/ws.py` | In-memory socket registry by `session_id` / `course:{id}` / `global` | `connect`, `disconnect`, `broadcast_event` |

@@ -149,6 +149,12 @@ Which page listens to which event:
 
 ### Lecturer dashboard (`lecturer.js`)
 
+**Phone address bar** (above the tabs)
+- Shows the address used in every QR code (`GET /api/config` → `public_base_url`, else the page's own origin).
+- **Change address:** a dropdown of the detected LAN addresses (`candidates`) plus **Custom address…**, a **Test** button (the browser fetches `<address>/api/health` with a 4 s timeout: *OK — reachable* / *Unreachable from this computer*) and **Use this address** (`POST /api/config/public-base-url`). Picking a detected address applies at once and redraws any visible QR code.
+- On `localhost` without a phone address it warns: *"Phones can't open localhost — choose a LAN address"*.
+- Under every QR code (quiz and check-in): the exact URL in small monospace text and a **Copy** button. URLs are built with `buildQrUrl()` from `ui.js`.
+
 **Header**
 - **Session picker.** Loads `/api/sessions` and selects the newest one. If there are none, it creates one called "Intro to Software Engineering".
 - **New session.** Name field + **Start**.

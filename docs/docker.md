@@ -8,12 +8,12 @@ See also: [backend.md](backend.md) · [frontend.md](frontend.md) · [../README.m
 
 ## 1. Quick start
 
-```bash
-cp .env.example .env          # optional: add GEMINI_API_KEY, change SECRET_KEY
-docker compose up --build -d
+```powershell
+copy .env.example .env        # set SECRET_KEY and DEFAULT_LECTURER_PASSWORD first; add GEMINI_API_KEY
+.\start.ps1                   # or: powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Open `http://localhost:8000/`. Log in as the default lecturer `111111111` / `admin123`, or as any student ID.
+`start.ps1` detects the host's LAN address, writes `PUBLIC_BASE_URL` / `HOST_LAN_IPS` to `.env`, runs `docker compose up -d`, waits for `/api/health` and opens the dashboard. Plain `docker compose up --build -d` also works, but then set `PUBLIC_BASE_URL` yourself (see §5). Open `http://localhost:8000/`. Log in as the default lecturer `111111111` / `admin123`, or as any student ID.
 
 | Task | Command |
 | :--- | :--- |
@@ -61,6 +61,7 @@ One service, `loomed-app` (container name `loomed`), on port **8000:8000**, with
 | `AI_PROVIDER`, `GEMINI_API_KEY`, `AI_MODEL` | `${...:-}` | setting them in `.env`. With `GEMINI_API_KEY` set, Gemini handles summaries, reviews and audio/video transcription |
 | `OPENAI_API_KEY` | `${OPENAI_API_KEY:-}` | setting it in `.env` (optional alternative; used with `AI_PROVIDER=openai`, including Whisper transcription) |
 | `SECRET_KEY` | `${SECRET_KEY:-supersecret_kiss_key}` | setting it in `.env` |
+| `HOST_LAN_IPS` | `${HOST_LAN_IPS:-}` | `start.ps1` (all LAN IPv4 addresses of the host; offered in the dashboard's **Change address**) |
 | `PUBLIC_BASE_URL` | `${PUBLIC_BASE_URL:-}` | setting it in `.env` (e.g. `http://192.168.1.42:8000`) so QRs use LAN IP while lecturer uses `localhost` for webcam |
 | `DEMO_MODE` | *(unset / false)* | set `DEMO_MODE=true` to return preview numbers on empty session reports |
 | `VIDEO_SAMPLE_INTERVAL_SECONDS` | `5` | OpenCV sampling interval for uploaded attendance videos |
@@ -114,7 +115,9 @@ For a **production / demo server**:
   - forward the WebSocket upgrade for `/ws/`;
   - the frontend switches to `wss://` automatically on HTTPS pages.
 - **No camera in the cloud.** A server has no `/dev/video0`. Use the dashboard's **Start Webcam Stream** (the browser sends frames) or upload images.
-- **QR codes & Webcam together (`PUBLIC_BASE_URL`):** `getUserMedia` (webcam) only works on `https://` or `localhost`, while student phones need the machine's LAN IP. Set `PUBLIC_BASE_URL=http://<LAN_IP>:8000` in `.env` so the lecturer can open `http://localhost:8000/lecturer_dashboard` (webcam works) while all generated QR codes point phones to `http://<LAN_IP>:8000/...`.
+- **QR codes & webcam together (`PUBLIC_BASE_URL`):** `getUserMedia` (webcam) only works on `https://` or `localhost`, while phones need the host's LAN address. Inside Docker the server only sees the container's IP, so the **Windows host** detects the address: `start.ps1` writes `PUBLIC_BASE_URL=http://<LAN_IP>:8000` and `HOST_LAN_IPS` to `.env`. The lecturer works on `http://localhost:8000/lecturer_dashboard` (webcam works), while every QR code points phones at `PUBLIC_BASE_URL`.
+- **Changing the address at runtime:** the dashboard's **Change address** (lecturer only, `POST /api/config/public-base-url`) stores a choice in the `app_settings` table, so it survives restarts. When `start.ps1` later writes a different `PUBLIC_BASE_URL` (network change), the stored choice is ignored and the new address wins.
+- **Public tunnel:** `start.ps1 -Tunnel` runs `cloudflared tunnel --url http://localhost:8000` and uses its https address as `PUBLIC_BASE_URL` while it runs. It refuses while `SECRET_KEY` or the lecturer password is a default. Note that CORS allows any origin, so treat a tunnelled demo as public.
 - **Image size** is a few GB, mostly PyTorch. The service runs fine on a small CPU-only VM.
 
 ---
@@ -127,6 +130,6 @@ For a **production / demo server**:
 | Default lecturer password doesn't work | The account already existed with an older password, or `SECRET_KEY` changed. Reset the DB (below). |
 | Start over with a clean database | `docker compose down`, delete `data/smartclass.db*`, `docker compose up -d`. It is recreated and re-seeded on start. |
 | Code changes not visible | Frontend: hard-reload the browser. Backend: `docker compose restart`. Dependencies: `docker compose up --build -d`. |
-| Phones can't open the QR link | Open the dashboard via the host's LAN IP, check the firewall allows port 8000, and make sure the phone is on the same network. |
+| Phones can't open the QR link | Re-run `start.ps1` (network changed?), check the address under the QR code and use **Change address → Test**, allow port 8000 in the Windows firewall, and put the phone on the same Wi-Fi. Campus Wi-Fi often isolates clients: use a hotspot or `start.ps1 -Tunnel` (DEMO.md, *Getting Phones Connected*). |
 | Permission errors on `data/` (Linux) | The container runs as root; `sudo chown -R $USER data uploads reports` to edit the files from the host. |
 | Build fails while downloading torch / YOLO weights | Network issue during build; run `docker compose build` again. |
