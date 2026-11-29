@@ -2,7 +2,7 @@
 
 ## 1. Results Summary
 
-**SmartClass AI** was built and verified as a single-process FastAPI + SQLite + Zero-Build Tailwind/ES6 web application supporting all five core classroom workflows (**F1–F5**):
+**Loomed** was built and verified as a single-process FastAPI + SQLite + Zero-Build Tailwind/ES6 web application supporting all five core classroom workflows (**F1–F5**):
 
 - **What Works End-to-End:**
   - **F1 Attendance & Quizzes:** Webcam/photo/sampled-video YOLO + ByteTrack tracking, single-photo person counting with bounding boxes, QR self check-in (`/checkin/{token}`), 5-minute timed `.xlsx` quizzes (`/s/{token}`), and dual `.csv` + `.xlsx` exports.

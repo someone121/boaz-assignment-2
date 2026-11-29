@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00:04.000 --> 00:00:11.000
+Today: the Strategy pattern, swapping an algorithm at runtime without touching the code that uses it.
+
+00:02:15.000 --> 00:02:24.000
+We start from a checkout class full of if-else branches, one per shipping rule.
+
+00:06:40.000 --> 00:06:52.000
+Each branch becomes its own class behind one ShippingStrategy interface with a single cost method.
+
+00:12:05.000 --> 00:12:18.000
+The checkout now receives a strategy in its constructor, so adding a rule never edits checkout.
+
+00:18:30.000 --> 00:18:44.000
+Testing gets easier too: every strategy is a small class with its own focused unit tests.
+
+00:24:10.000 --> 00:24:20.000
+Watch out for over-engineering: two stable branches rarely need a pattern.
+
+00:31:00.000 --> 00:31:12.000
+Homework: refactor the discount module into strategies and add boundary tests for each one.

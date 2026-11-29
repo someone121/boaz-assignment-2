@@ -1,0 +1,21 @@
+WEBVTT
+
+NOTE TEST DATA: invented lecture transcript for Loomed tests.
+
+00:00:03.000 --> 00:00:09.000
+TEST DATA lecture. Welcome to session two of Software Design 101: the Strategy pattern.
+
+00:03:10.000 --> 00:03:18.000
+Our price calculator has a long if/elif chain, one branch per discount rule.
+
+00:08:45.000 --> 00:08:55.000
+We define a DiscountStrategy interface with a single apply method.
+
+00:15:20.000 --> 00:15:30.000
+Each rule becomes its own class, and the calculator receives the strategy in its constructor.
+
+00:24:00.000 --> 00:24:10.000
+Small strategy classes are easy to unit test, including boundary values like zero and negative amounts.
+
+00:33:30.000 --> 00:33:40.000
+Homework 1: refactor the calculator and write boundary tests for every strategy.

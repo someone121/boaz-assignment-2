@@ -1,13 +1,16 @@
-"""Shared pytest fixtures for SmartClass AI.
+"""Shared pytest fixtures for Loomed.
 
 Every test that uses ``client`` gets:
 * a fresh temporary SQLite database (same engine settings as production:
   WAL, foreign keys ON), used both by request handlers and by the startup
   seeding (default courses + default lecturer);
 * temporary uploads/ and reports/ folders;
-* the mock person tracker (no YOLO weights are loaded);
+* the mock person tracker (no YOLO weights are loaded, and ALLOW_MOCK_DETECTOR is on);
+* no ffprobe: media uploads are checked by file signature only;
 * no OpenAI key, so AI endpoints use the offline fallback.
 """
+
+import io
 
 from fastapi.testclient import TestClient
 import pytest
@@ -22,6 +25,7 @@ from app.routers import ai as ai_router
 from app.routers import quiz as quiz_router
 from app.services import ai_service as ai_service_module
 from app.services import attendance_service
+from app.services import uploads as uploads_module
 from app.services.attendance_service import attendance_manager
 
 DEFAULT_LECTURER_ID = settings.DEFAULT_LECTURER_ID
@@ -48,10 +52,16 @@ def session_factory(tmp_path, monkeypatch):
     monkeypatch.setattr(attendance_service, "REPORTS_DIR", reports)
 
     # Deterministic, offline behaviour.
+    # No AI provider, whatever the developer has in .env or the environment.
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "AI_PROVIDER", "")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
     monkeypatch.setattr(settings, "DEMO_MODE", False)
     monkeypatch.setattr(attendance_manager.tracker, "_initialized", True)
     monkeypatch.setattr(attendance_manager.tracker, "_model", None)
+    monkeypatch.setattr(settings, "ALLOW_MOCK_DETECTOR", True)  # YOLO never loads in the test suite
+    monkeypatch.setattr(uploads_module, "probe_streams", lambda data, suffix: None)  # as if ffprobe were absent
     monkeypatch.setattr(
         ai_service_module.ai_service,
         "_fetch_repository_snapshot",
@@ -102,6 +112,19 @@ def client(session_factory):
 # ---------------------------------------------------------------------------
 # Small helpers shared by test modules
 # ---------------------------------------------------------------------------
+
+
+def image_bytes(fmt: str = "JPEG", size: tuple[int, int] = (64, 48)) -> bytes:
+    """A real, decodable image (Pillow)."""
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", size, (192, 133, 82)).save(buf, format=fmt)
+    return buf.getvalue()
+
+
+# Smallest bytes with a valid MP4 signature ("ftyp" box). Enough for the signature check when ffprobe is absent.
+MP4_BYTES = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + bytes(64)
 
 
 def login_student(client, user_id: str, full_name: str = "Test Student") -> dict:

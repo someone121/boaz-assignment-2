@@ -1,4 +1,4 @@
-# SmartClass AI - Modern Teaching & Classroom Analytics Platform
+# Loomed - Modern Teaching & Classroom Analytics Platform
 
 **Course:** Introduction to Software Engineering (OOP / OOD) - Ex2  
 **Institution:** Ariel University  
@@ -16,7 +16,7 @@ Current digital teaching tools used in academic classrooms create high cognitive
 - Passive listening limits real-time student engagement and understanding checks.
 - Ad-hoc lecture summaries and deep homework peer evaluations are tedious, slow, and unstandardized.
 
-**SmartClass AI** addresses this challenge through a lightweight, web-based software suite focusing on the **KISS** principle (Keep It Simple, Stupid). It combines real-time computer vision presence verification with modern LLM workflows to maximize active learning while minimizing instructor overhead.
+**Loomed** addresses this challenge through a lightweight, web-based software suite focusing on the **KISS** principle (Keep It Simple, Stupid). It combines real-time computer vision presence verification with modern LLM workflows to maximize active learning while minimizing instructor overhead.
 
 ---
 

@@ -6,6 +6,8 @@ The backend is a single FastAPI app (`app/`) backed by one SQLite file. It serve
 - Python 3.10+ (the Docker image uses 3.11)
 - Interactive API docs while the server runs: `http://localhost:8000/docs`
 
+> **Note:** internal identifiers still use the former name SmartClass: the database file `smartclass.db` (default `DATABASE_URL`) and the test database `test_smartclass.db`. They were kept on purpose when the product was renamed to Loomed, so existing data keeps working.
+
 See also: [frontend.md](frontend.md) · [docker.md](docker.md) · [../README.md](../README.md)
 
 ---
@@ -31,7 +33,10 @@ app/
     ├── attendance_service.py  PresencePolicy strategies, VisionTracker, AttendanceManager
     ├── quiz_service.py        TimedTokenManager, QuizSessionManager (Excel import, 5-min tokens)
     ├── poll_service.py        Poll creation, voting, tallies
-    ├── ai_service.py          Lecture summary + homework review (OpenAI or offline fallback)
+    ├── ai_service.py          Lecture summary + homework review (Gemini/OpenAI or offline fallback)
+    ├── llm.py                 AI client for the configured provider + 429/503 backoff
+    ├── llm_json.py            Lenient, validated parsing of the review JSON
+    ├── tls.py                 Extra CA trust for the AI client and git
     └── ws_manager.py          In-memory WebSocket ConnectionManager
 ```
 
@@ -41,15 +46,28 @@ Requests flow **router → service → SQLAlchemy session**. Routers that change
 
 ## 2. Configuration
 
-All settings live in [app/config.py](../app/config.py) and are read **once, at import time**, from environment variables.
+All settings live in [app/config.py](../app/config.py) and are read **once, at import time**, from environment variables. The four AI variables (`AI_PROVIDER`, `GEMINI_API_KEY`, `AI_MODEL`, `OPENAI_API_KEY`) are also read from the project's `.env` when they are not set in the environment; no other setting is read from `.env`. Keys are never hard-coded or logged.
 
 | Variable | Default | Notes |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `sqlite:///<project>/data/smartclass.db` | Any SQLAlchemy URL. The SQLite pragmas are only applied to `sqlite` URLs. |
 | `SECRET_KEY` | `supersecret_kiss_key` | Salt for lecturer password hashes. Changing it makes every existing lecturer password stop working. |
-| `OPENAI_API_KEY` | *(empty)* | When set, summaries and homework reviews use OpenAI (`gpt-4o-mini`, `whisper-1`). |
+| `AI_PROVIDER` | *(empty)* | `gemini` or `openai`. Empty: Gemini when `GEMINI_API_KEY` is set, else OpenAI when `OPENAI_API_KEY` is set, else offline. An explicit provider without its key means offline (no silent switch). |
+| `GEMINI_API_KEY` | *(empty)* | Google Gemini key. Calls go through the `openai` SDK and Gemini's OpenAI-compatibility endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`). Audio is transcribed by sending 5-minute WAV chunks as `input_audio`. |
+| `AI_MODEL` | *(provider default)* | Chat model. Defaults: `gemini-3.5-flash-lite` (Gemini; answers in seconds), `gpt-4o-mini` (OpenAI). Optional: `gemini-3.8-flash`, higher quality but slower (minutes per call in our tests) with a tighter free-tier daily quota. See [tools-report.md §3](tools-report.md). |
+| `OPENAI_API_KEY` | *(empty)* | Optional alternative provider. With `AI_PROVIDER=openai`, audio uses the Whisper API (`whisper-1`). |
 | `DEMO_MODE` | `false` | When `true`, empty session reports return preview demo numbers (`is_mock_data: true`). |
 | `VIDEO_SAMPLE_INTERVAL_SECONDS` | `5` | OpenCV frame sampling interval for uploaded attendance videos. |
+| `MAX_IMAGE_UPLOAD_MB` / `MAX_MEDIA_UPLOAD_MB` / `MAX_DOCUMENT_UPLOAD_MB` | `20` / `1024` / `10` | Upload size limits for photos, audio/video recordings, and .xlsx/.csv/.vtt/.srt/.txt/.md files. Larger uploads get 400. |
+
+**Test-only switches.** These are read from the process environment only (never from `.env`). The demo/production service `loomed-app` in `docker-compose.yml` does **not** pass any of them, and `tests/test_upload_validation.py` checks that. Only the separate `loomed-test` service (compose profile `test`, never started by a plain `docker compose up`) sets `LOOMED_ENV`, `AI_MOCK` and `LOOMED_REPO_MIRROR_DIR`.
+
+| Variable | Effect |
+| :--- | :--- |
+| `AI_MOCK` | `1`: every AI call is answered by `app/services/llm_mock.py` with canned fixtures (`tests/fixtures/dummy/llm/`), labelled `mock / mock-llm`. No network, no quota. Markers in the input (`MOCK_SCENARIO: 503_ONCE`, `MALFORMED_JSON`, `QUOTA`) simulate provider failures. |
+| `ALLOW_MOCK_DETECTOR` | `1`: the fake person detector may run when YOLO cannot load (otherwise 503). Its counts are labelled `detector_mode: "mock"` and the UI shows "Demo detector — not a real count". The test suite sets it in `conftest.py`. |
+| `LOOMED_ENV` | `test`: `/api/health` reports `"environment": "test"`; the test scripts refuse to run against anything else. |
+| `LOOMED_REPO_MIRROR_DIR` | Homework reviews clone `github.com/<owner>/<repo>` from `<dir>/<owner>/<repo>.git` (offline test repos). |
 | `DEFAULT_LECTURER_ID` | `111111111` | Seeded at startup. Set to an empty string to disable. |
 | `DEFAULT_LECTURER_NAME` | `Default Lecturer` | |
 | `DEFAULT_LECTURER_PASSWORD` | `admin123` | Only used when the account is first created. |
@@ -216,16 +234,23 @@ A quiz submit also links the student to one unassigned attendance track in that 
 
 | Method | Path | Body / params | Returns |
 | :--- | :--- | :--- | :--- |
-| POST | `/api/ai/summarize-lecture` | **form** `file`, `session_id?`, `course_name?`, `course_id?` | `{summary_id, forum_post_id, course_id, markdown_summary, transcription_available, source_mode}` |
+| POST | `/api/ai/summarize-lecture` | **form** `file`, `session_id?`, `course_name?`, `course_id?` | `{summary_id, forum_post_id, course_id, markdown_summary, transcription_available, source_mode, summary_mode}` |
 | GET | `/api/ai/summaries` | | Stored summaries |
-| POST | `/api/ai/review-homework` | `{repo_urls[], session_id?, student_id?}` | `{count, reviews[]}` (with `rubric`, `similarity`, `analysis_mode`) |
+| POST | `/api/ai/review-homework` | `{repo_urls[], session_id?, student_id?}` | `{count, reviews[]}` (with `rubric`, `similarity`, `analysis_mode`, `ai_model`, `analysis_label`) |
 | GET | `/api/ai/reviews` | `?student_id=` (optional) | Stored reviews |
 
 What is real and what is simulated:
 
 - `.txt`, `.md`, `.vtt`, and `.srt` uploads are parsed directly (subtitles preserve timestamps).
-- Audio/video files extract audio with `ffmpeg` and transcribe via OpenAI Whisper or `faster-whisper`; if neither is installed/configured, `transcription_available: false` (`Transcription Unavailable`) is returned explicitly.
-- Homework review shallow-clones GitHub URLs (`git clone --depth 1`), scores 5 rubric criteria (LLM or `[Non-LLM Static Analysis]`), and computes TF-IDF cosine similarity + cohort percentiles.
+- Audio/video files extract audio with `ffmpeg` and transcribe with Gemini (5-minute WAV chunks sent as `input_audio`, `source_mode: "gemini_audio"`), OpenAI Whisper (`openai_whisper`) or `faster-whisper`; if none works, `transcription_available: false` (`Transcription Unavailable`) is returned explicitly.
+- `summary_mode` is the `provider / model` that wrote the summary (the Markdown also ends with *Generated by ...*), `offline` without a provider, or `llm_error` when the call failed; the summary then starts with a visible "AI summary failed" note.
+- Homework review shallow-clones GitHub URLs (`git clone --depth 1`), scores 5 rubric criteria (LLM or `[Non-LLM Static Analysis]`), and computes cohort percentiles plus code similarity. Reviews run sequentially.
+- Similarity ([code_similarity.py](../app/services/code_similarity.py)) normalizes code first: comments and whitespace removed, identifiers → `ID`, literals → `STR`/`NUM`, keywords and operators kept (comment syntax per file: `#` for Python, `//` and `/* */` for C-like languages). It then compares TF-IDF vectors of token 4-grams. `similarity.tier` is `likely_copy` (≥ 0.85, also `flagged: true`), `review` (0.70-0.85) or `none`; `closest_peer` names the most similar submission. Renaming identifiers no longer hides a copy: the renamed near-copy fixture scores 1.0 (it was 0.787 before normalization).
+- Uploads are validated server-side before anything is saved or posted ([uploads.py](../app/services/uploads.py)): extension allowlist (same lists as the UI, 415), size limit (400) and content check (400). Stored file names are reduced to their base name.
+- LLM review JSON: the request uses a `json_schema` response format and the prompt asks for only a JSON object, but neither is trusted. [llm_json.py](../app/services/llm_json.py) strips fences, takes the outermost `{...}`, and validates with Pydantic (all 5 criteria, scores clamped to 0-20). One retry asks for "only the JSON object".
+- `analysis_mode` is `llm`, `static_non_llm`, `llm_parse_error` (two unparseable replies) or `llm_error` (the call failed). The last two keep the static scores, prefix the feedback with the reason, log the raw reply (first 500 chars) or error, and are shown in red in the lecturer UI. `analysis_label` is what the UI shows, e.g. `gemini / gemini-3.5-flash-lite`.
+- Every AI call retries HTTP 429/503 with exponential backoff (about 1s, 2s, 4s; it honours `Retry-After`), up to 4 attempts. The SDK's own retries are off so they are not doubled.
+- TLS: [tls.py](../app/services/tls.py) adds an extra CA (`SSL_CERT_FILE`, else `REQUESTS_CA_BUNDLE`, else `certs/extra-ca.crt`) to the certifi roots for the AI client, and gives `git clone` a combined bundle via `GIT_SSL_CAINFO`. Verification is never disabled. For pip locally: `PIP_CERT="$(python -m app.services.tls)" pip install -r requirements.txt`.
 
 ### Page routes (not in OpenAPI)
 

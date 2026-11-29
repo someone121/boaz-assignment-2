@@ -32,7 +32,7 @@
 
 - **SQLite Isolation:** Each test receives a fresh temporary `test_smartclass.db` in `tmp_path` via `monkeypatch` on `database.engine` and `main.SessionLocal`.
 - **YOLO / OpenCV:** `attendance_manager.tracker._initialized = True` and `_model = None` so tests run in deterministic `mock_yolo_bytetrack` mode without downloading weights (individual video-sampling tests monkeypatch `detect_video_tracks`).
-- **OpenAI:** `settings.OPENAI_API_KEY = ""` forces deterministic offline fallback paths.
+- **AI provider:** `conftest.py` blanks `GEMINI_API_KEY`, `OPENAI_API_KEY`, `AI_PROVIDER` and `AI_MODEL`, so tests never call a real provider. `tests/test_ai_provider.py` covers provider selection and Gemini audio transcription with a fake client.
 - **GitHub Cloning:** `ai_service._fetch_repository_snapshot` is monkeypatched in `conftest.py` so tests never make network calls; `_inspect_directory` and `_compute_tfidf_similarity_matrix` are tested directly against `tmp_path` repositories.
 
 ---
@@ -59,3 +59,20 @@ python -m pytest --cov=app --cov-report=term-missing
 - [ ] Launch a 5-minute Quiz QR (`/s/{token}`), submit from phone, and verify live Chart.js update.
 - [ ] Broadcast a KISS Poll, vote on phone, click **Close Poll**, and verify `"Poll Closed"` appears on phone.
 - [ ] Toggle Airplane Mode on phone, post in `/forum`, verify `Queued (offline)` badge, reconnect, and verify auto-flush.
+
+## Isolated test environment with invented data
+
+A separate Loomed instance for end-to-end checks with **TEST DATA** only. It never touches the demo: own container (`loomed-test`), port 8099 and data folder (`.test-env/`, gitignored). The demo's `data/`, `uploads/` and `reports/` are not mounted.
+
+| Command | What it does |
+| :--- | :--- |
+| `python scripts/seed_test_data.py` | Starts the test env (compose profile `test`) and seeds it once; a rerun is a no-op |
+| `python scripts/seed_test_data.py --reset` | Wipes the test DB/uploads/reports/repos and reseeds |
+| `python scripts/check_features.py` | Runs every feature against the test env (API + Playwright) and writes `.test-env/feature-report.md` |
+| `python scripts/check_features.py --live` | Live Gemini checks (3 calls); needs the env started with `LOOMED_TEST_AI_MOCK=0` |
+| `python scripts/seed_test_data.py --remove` | Stops the test container and deletes **all** test data |
+
+- **Fixtures** (`tests/fixtures/dummy/`): syllabus, 2 slide decks (PDF), homework spec + rubric, a 75 s text-to-speech lecture (`.mp3`) with its expected transcript, a lecture `.vtt`, class / empty-room / blurry photos, a 5-question quiz, and the sources of 5 homework repos (good, average, missing README, broken tests, a near-copy of average) plus 3 failure-scenario repos. `make_fixtures.py` regenerates the binary files.
+- **Mock AI** (`AI_MOCK=1`, environment only, never read from `.env`): `app/services/llm_mock.py` answers with fixtures (`tests/fixtures/dummy/llm/`), labelled `mock / mock-llm`. Markers in the input trigger failures: `MOCK_SCENARIO: 503_ONCE`, `MALFORMED_JSON`, `QUOTA`.
+- **Local repos** (`LOOMED_REPO_MIRROR_DIR`): `https://github.com/<owner>/<repo>` is cloned from `<dir>/<owner>/<repo>.git`, so reviews run offline on the fixture repos (`test-data-org/...`).
+- Scripts refuse to run unless `/api/health` reports `"environment": "test"` (only set when `LOOMED_ENV=test`).

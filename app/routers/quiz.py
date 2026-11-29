@@ -10,6 +10,7 @@ from app.database import get_db
 from app.models import QuizQuestion
 from app.schemas import QuizSubmitRequest, QuizTriggerRequest
 from app.services.quiz_service import quiz_manager
+from app.services.uploads import QUIZ_UPLOAD, read_validated
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/quiz", tags=["Quiz"])
@@ -22,9 +23,10 @@ async def upload_quiz_excel(
     db: Session = Depends(get_db),
 ) -> dict:
     """Upload and parse an .xlsx question bank into SQLite."""
+    upload = await read_validated(file, QUIZ_UPLOAD, "Excel question bank")
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    target_path = UPLOADS_DIR / (file.filename or "questions.xlsx")
-    target_path.write_bytes(await file.read())
+    target_path = UPLOADS_DIR / upload.filename
+    target_path.write_bytes(upload.data)
 
     questions = quiz_manager.load_questions_from_excel(db, target_path, session_id=session_id)
     return {

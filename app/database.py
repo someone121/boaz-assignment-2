@@ -97,3 +97,5 @@ def init_db() -> None:
                 conn.exec_driver_sql(
                     "ALTER TABLE homework_reviews ADD COLUMN analysis_mode VARCHAR(30) NOT NULL DEFAULT 'static_non_llm'"
                 )
+            if "ai_model" not in hw_cols:
+                conn.exec_driver_sql("ALTER TABLE homework_reviews ADD COLUMN ai_model VARCHAR(120)")

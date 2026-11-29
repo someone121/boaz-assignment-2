@@ -1,13 +1,18 @@
 services:
-  smartclass-app:
+  loomed-app:
     build: .
-    container_name: smartclass_ai
+    container_name: loomed
     working_dir: /app
     ports:
       - "8000:8000"
     environment:
       - PYTHONPATH=/app
       - DATABASE_URL=sqlite:///./data/smartclass.db
+      # AI settings come from .env (never hard-code keys here).
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      # Empty = gemini-3.5-flash-lite (or gpt-4o-mini with AI_PROVIDER=openai).
+      - AI_MODEL=${AI_MODEL:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - SECRET_KEY=${SECRET_KEY:-supersecret_kiss_key}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
@@ -22,3 +27,36 @@ services:
       - ./uploads:/app/uploads
       - ./reports:/app/reports
     restart: unless-stopped
+
+  # Isolated TEST environment (invented data only). Never started by a plain `docker compose up`:
+  #   docker compose --profile test up -d loomed-test     -> http://localhost:8099
+  # Own container, port and data folder (.test-env/), so the demo's data/, uploads/ and reports/
+  # are never mounted. AI is mocked unless LOOMED_TEST_AI_MOCK=0. See docs/testing-strategy.md.
+  loomed-test:
+    profiles: ["test"]
+    image: classroom-loomed-app
+    container_name: loomed-test
+    working_dir: /app
+    ports:
+      - "8099:8000"
+    environment:
+      - PYTHONPATH=/app
+      - LOOMED_ENV=test
+      - DATABASE_URL=sqlite:///./data/loomed-test.db
+      - AI_MOCK=${LOOMED_TEST_AI_MOCK:-1}
+      - AI_MOCK_FIXTURES=/app/tests/fixtures/dummy/llm
+      - LOOMED_REPO_MIRROR_DIR=/test-repos
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - DEFAULT_LECTURER_ID=test-lecturer-alpha
+      - DEFAULT_LECTURER_NAME=Dr. Test Lecturer-Alpha (TEST DATA)
+      - DEFAULT_LECTURER_PASSWORD=test-only-pass
+    volumes:
+      - ./app:/app/app
+      - ./static:/app/static
+      - ./tests/fixtures/dummy:/app/tests/fixtures/dummy:ro
+      - ./.test-env/data:/app/data
+      - ./.test-env/uploads:/app/uploads
+      - ./.test-env/reports:/app/reports
+      - ./.test-env/repos:/test-repos:ro

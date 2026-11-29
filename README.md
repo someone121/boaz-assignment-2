@@ -1,10 +1,10 @@
-# SmartClass AI: Web-Based Teaching & Classroom Analytics Platform
+# Loomed: Web-Based Teaching & Classroom Analytics Platform
 
 **Course:** Introduction to Software Engineering (Ex2: OOP / OOD)  
 **Institution:** Ariel University  
 **Authors:** Ron Perelman (212418735) & Shlomo Toussia-Cohen (331294710)
 
-SmartClass AI is a single-server web app for running a lecture:
+Loomed is a single-server web app for running a lecture:
 
 - attendance from a classroom camera;
 - 5-minute QR quizzes;
@@ -13,6 +13,12 @@ SmartClass AI is a single-server web app for running a lecture:
 - AI lecture summaries and homework reviews.
 
 It follows **KISS**: one FastAPI process, one SQLite file, and a static frontend with no build step.
+
+### Promo video
+
+[![Loomed promo: a live quiz on the lecturer's laptop and a student's phone](promo/loomed-poster.png)](../../releases/tag/loomed-promo-v1)
+
+A 59-second tour of the real app: class-photo attendance, QR check-in, a live poll, a timed quiz, an AI lecture summary, a homework review and the course forum. The summary and reviews are real Gemini output. Watch or download the full promo and a 15-second teaser from the [promo release](../../releases/tag/loomed-promo-v1). [promo/README.md](promo/README.md) explains how to regenerate them.
 
 | Documentation | |
 | :--- | :--- |
@@ -80,7 +86,7 @@ Browser (static/)                         FastAPI process (app/)                
 | Backend | Python 3.10+ (Docker: 3.11), FastAPI, Uvicorn (single worker), WebSockets |
 | Database | SQLite (WAL) + SQLAlchemy 2.0 |
 | Vision & data | Ultralytics YOLOv8n, ByteTrack, OpenCV headless, pandas, openpyxl |
-| AI | OpenAI API (`gpt-4o-mini`), offline fallback |
+| AI | Google Gemini (`gemini-3.5-flash-lite`) via the `openai` SDK, OpenAI optional, offline fallback |
 | Frontend | HTML, Tailwind CSS (CDN), vanilla ES6 modules, Axios, QRCode.js, Chart.js |
 | Deployment | Docker + Docker Compose (CPU-only PyTorch) |
 
@@ -104,7 +110,7 @@ Dockerfile, docker-compose.yml, .env.example, requirements.txt
 ### Option A: Docker (recommended)
 
 ```bash
-cp .env.example .env            # optional: add OPENAI_API_KEY
+cp .env.example .env            # optional: add GEMINI_API_KEY
 docker compose up --build -d
 ```
 
@@ -188,7 +194,9 @@ Created at startup if the ID doesn't exist yet. The sample courses that have no 
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `data/smartclass.db` in the project | SQLAlchemy URL, e.g. `sqlite:///./data/smartclass.db` |
 | `SECRET_KEY` | `supersecret_kiss_key` | Salt for lecturer password hashes. Changing it invalidates existing lecturer passwords. |
-| `OPENAI_API_KEY` | *(empty)* | Enables real LLM summaries; otherwise an offline fallback is used |
+| `GEMINI_API_KEY` | *(empty)* | Enables LLM summaries, reviews and audio transcription with Gemini; otherwise an offline fallback is used |
+| `AI_PROVIDER` / `AI_MODEL` | *(empty)* | `gemini` (default when its key is set) or `openai`; model defaults to `gemini-3.5-flash-lite` (`gemini-3.8-flash`: higher quality, slower, tighter daily quota) |
+| `OPENAI_API_KEY` | *(empty)* | Optional alternative provider (`AI_PROVIDER=openai`) |
 | `DEFAULT_LECTURER_*` | see above | Default lecturer account |
 
 ## 8. Tests
@@ -209,8 +217,8 @@ Each test runs on its own temporary database, so your `data/smartclass.db` is ne
 
 ## 9. Known limitations
 
-- Audio/video transcription requires `OPENAI_API_KEY` (Whisper API) or local `faster-whisper`; otherwise the endpoint explicitly returns `Transcription Unavailable` (`.vtt`/`.srt`/`.txt` work offline).
-- Homework review uses `[Non-LLM Static Analysis]` + local TF-IDF similarity when `OPENAI_API_KEY` is unset.
+- Audio/video transcription requires an AI key (Gemini audio input, or the OpenAI Whisper API) or local `faster-whisper`; otherwise the endpoint explicitly returns `Transcription Unavailable` (`.vtt`/`.srt`/`.txt` work offline).
+- Homework review uses `[Non-LLM Static Analysis]` + local TF-IDF similarity when no AI key is set.
 - Runs as a single process (in-memory WebSockets and ByteTrack state). Don't scale to several workers.
 - Login state lives in `localStorage` (suitable for a trusted-LAN classroom demo, not public internet hosting).
 

@@ -1,6 +1,6 @@
 # Statement of Work (SoW)
 
-**Project:** SmartClass AI — Web-Based Teaching & Classroom Analytics Platform  
+**Project:** Loomed — Web-Based Teaching & Classroom Analytics Platform  
 **Course:** Introduction to Software Engineering (Ex2: OOP / OOD)  
 **Institution:** Ariel University  
 
@@ -8,7 +8,7 @@
 
 ## 1. Background
 
-Academic lectures often suffer from slow manual roll-call, low real-time student engagement, and manual post-class effort to summarize recordings and review code assignments. **SmartClass AI** provides a lightweight, single-server web suite built around the **KISS** principle so a lecturer can run attendance, interactive quizzes/polls, a course forum, and AI-assisted reviews from a single laptop or Docker container.
+Academic lectures often suffer from slow manual roll-call, low real-time student engagement, and manual post-class effort to summarize recordings and review code assignments. **Loomed** provides a lightweight, single-server web suite built around the **KISS** principle so a lecturer can run attendance, interactive quizzes/polls, a course forum, and AI-assisted reviews from a single laptop or Docker container.
 
 ---
 

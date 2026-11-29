@@ -6,7 +6,9 @@ import openpyxl
 from app.services.ai_service import AIServiceAgent
 from app.services.attendance_service import attendance_manager
 from tests.conftest import (
+    MP4_BYTES,
     DEFAULT_LECTURER_ID,
+    image_bytes,
     create_course,
     enroll,
     login_student,
@@ -58,7 +60,7 @@ def test_self_checkin_qr_flow_and_xlsx_export(client):
 def test_count_photo_and_video_sampling_modes(client, monkeypatch):
     photo_res = client.post(
         "/api/attendance/count-photo",
-        files={"file": ("class.jpg", b"fake-photo-bytes", "image/jpeg")},
+        files={"file": ("class.jpg", image_bytes(), "image/jpeg")},
     )
     assert photo_res.status_code == 200
     assert photo_res.json()["count"] >= 3
@@ -74,7 +76,7 @@ def test_count_photo_and_video_sampling_modes(client, monkeypatch):
     vid_res = client.post(
         "/api/attendance/frame",
         data={"session_id": session_id, "interval_seconds": "5"},
-        files={"file": ("lecture.mp4", b"fake-video", "video/mp4")},
+        files={"file": ("lecture.mp4", MP4_BYTES, "video/mp4")},
     )
     assert vid_res.status_code == 200
     assert vid_res.json()["detector_mode"] == "yolo_video"
@@ -169,7 +171,7 @@ def test_vtt_srt_parsing_and_unavailable_audio_and_course_publish(client):
     res_mp4 = client.post(
         "/api/ai/summarize-lecture",
         data={"course_name": "Intro"},
-        files={"file": ("clip.mp4", b"fake-mp4-bytes", "video/mp4")},
+        files={"file": ("clip.mp4", MP4_BYTES, "video/mp4")},
     )
     assert res_mp4.status_code == 200
     assert res_mp4.json()["transcription_available"] is False

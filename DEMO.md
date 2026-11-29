@@ -1,12 +1,13 @@
-# SmartClass AI — 10-Minute In-Class Demo Script (`DEMO.md`)
+# Loomed — 10-Minute In-Class Demo Script (`DEMO.md`)
 
-This script walks through a live 10-minute classroom demonstration of **SmartClass AI** covering all five core features (**F1–F5**).
+This script walks through a live 10-minute classroom demonstration of **Loomed** covering all five core features (**F1–F5**).
 
 ---
 
 ## Pre-Class Checklist (Run 5 Minutes Before Demo)
 
-- [ ] **`OPENAI_API_KEY` set and tested:** Verify `.env` has a valid `OPENAI_API_KEY` if demonstrating live Whisper audio/video transcription and LLM rubric reviews (otherwise `.vtt`/`.srt`/`.txt` + `[Non-LLM Static Analysis]` work offline).
+- [ ] **AI key set and tested:** Verify `.env` has a valid `GEMINI_API_KEY` (or `AI_PROVIDER=openai` with `OPENAI_API_KEY`) for LLM summaries, reviews and audio transcription. Without a key, `.vtt`/`.srt`/`.txt` summaries and `[Non-LLM Static Analysis]` reviews work offline.
+- [ ] **AI results pre-generated** (see *Pre-Class: Pre-Generate the AI Results* below). Done the day before, not 5 minutes before.
 - [ ] **`PUBLIC_BASE_URL` set to your LAN IP:** Find your IPv4 address (`ipconfig` on Windows / `hostname -I` on Linux/macOS) and set `PUBLIC_BASE_URL=http://<LAN_IP>:8000` in `.env` before `docker compose up -d`. Then open the Lecturer Dashboard on **`http://localhost:8000/`** — this lets the browser webcam (`getUserMedia`) work on `localhost` while student QR codes point phones to `<LAN_IP>:8000`.
 - [ ] **Firewall port `8000` open:** Ensure inbound TCP port `8000` is allowed on your local firewall for the classroom Wi-Fi profile.
 - [ ] **Sample assets ready in `data/samples/`:**
@@ -15,6 +16,37 @@ This script walks through a live 10-minute classroom demonstration of **SmartCla
   - Sample `.xlsx` question bank (`Question | A | B | C | D | Correct`).
   - Text file with 2–3 public GitHub repository URLs for **Homework Review**.
 - [ ] **Student phones on the same Wi-Fi:** Confirm at least one test phone can load `http://<LAN_IP>:8000/student_dashboard`.
+
+---
+
+## Pre-Class: Pre-Generate the AI Results (the day before)
+
+> **Live AI calls are fast now, but not guaranteed.** With the default model `gemini-3.5-flash-lite`, a review, a summary or a minute of audio takes about 2–10 s. On the free tier, Google can still queue requests or answer HTTP 429/503 (the app retries those). Each model also has a **daily request limit**: our key hit 20 requests per day on `gemini-3.8-flash`. The demo therefore runs at most one live AI call and keeps the stored results as the fallback.
+
+Run the lecture summary and the homework reviews **the day before** with the pre-generation script. It runs inside the app container with the app's own code and settings, so the stored results are real LLM output:
+
+1. Start the app (`docker compose up -d`), sign in as the lecturer, and note the course ID (`GET /api/courses`, or the course picker).
+2. Run, from the repo root:
+   ```bash
+   python promo/scripts/pregen.py --llm --container loomed --course <COURSE_ID> \
+       --summary data/samples/lecture.vtt \
+       --repo https://github.com/<org>/<repo-a> --repo https://github.com/<org>/<repo-b>
+   ```
+   It prints progress per repository and runs them one after another. Successful LLM results are cached, so a rerun resumes and skips repositories that are already done. If a repository still fails after the retries, the script stops and names it; nothing is stored for it. The script allows up to 30 minutes; with Flash-Lite it usually takes about a minute.
+3. Check: the summary appears in the **Course Forum**, and **Tab 2 → Show stored reviews** lists every repository with `gemini / gemini-3.5-flash-lite` under its name. A red `llm_error` or `llm_parse_error` badge means that review did not come from the LLM; rerun step 2.
+
+**Do not run pre-generation again on demo day.** It would spend quota that the live call needs, and the stored results are already in the database.
+
+## Morning of the Demo: Quota Check
+
+Make one trivial AI call to confirm that today's quota is not used up (this uses 1 request; the key is never printed):
+
+```bash
+python -c "from app.services.llm import get_llm, chat; l = get_llm(); print(l.label, '->', chat(l, messages=[{'role': 'user', 'content': 'Reply with OK'}]).choices[0].message.content)"
+```
+
+- `gemini / gemini-3.5-flash-lite -> OK` within a few seconds: good to go.
+- `QuotaExhaustedError ... resets in about N h`: the daily quota is used up. Present the stored results only and skip the live call.
 
 ---
 
@@ -62,12 +94,13 @@ This script walks through a live 10-minute classroom demonstration of **SmartCla
 3. Student sends a **Private Message to Lecturer** → switch to **Tab 4 → Student Messages / Suggestions** on the Lecturer Dashboard to see it arrive live and click **Mark as Read**.
 
 ### Minute 8–9: F4 Lecture Summary
-1. Open **Tab 2: AI Video Summary & HW Review**.
-2. Upload a `.vtt`/`.srt` transcript (or `.mp4` recording) → show the structured summary (Main Concepts & Topics, Key Definitions, Timeline, Open Questions, Review Exercises) and its automatic post in the Course Forum.
+1. Open the **Course Forum** and show the pre-generated **Lecture Summary** thread: Main Concepts & Topics, Key Definitions, Timeline, Open Questions, Review Exercises, and the *Generated by gemini / gemini-3.5-flash-lite* line.
 
 ### Minute 9–10: F5 Homework Comparative Review + Spreadsheet Export
-1. In **Tab 2 → AI Homework Comparative Review**, paste 2–3 GitHub repo URLs and click **Run Comparative OOD Evaluation** → show the 5-criterion rubric scores, cohort percentiles, and TF-IDF similarity check.
-2. In **Tab 3**, click **End Session & Download CSV** and **Download .xlsx** → open the offline spreadsheet and the cozy **Session Report** modal.
+1. **The demo's one live AI call:** in **Tab 2 → AI Homework Comparative Review**, paste **one** GitHub repository URL and click **Run Comparative OOD Evaluation**. The button shows "Reviewing 1 repository…"; the result normally appears in about 10 s (clone plus review), with the 5-criterion rubric, the feedback and `gemini / gemini-3.5-flash-lite` under the name.
+   - **Fallback:** if it has not returned after about 30 s, or shows a red `llm_error` badge, click **Show stored reviews** and present the pre-generated cohort.
+2. Click **Show stored reviews** in any case to show the cohort view, which one repository cannot show: percentiles across submissions and the TF-IDF similarity check.
+3. In **Tab 3**, click **End Session & Download CSV** and **Download .xlsx** → open the offline spreadsheet and the cozy **Session Report** modal.
 
 ---
 
@@ -77,5 +110,6 @@ This script walks through a live 10-minute classroom demonstration of **SmartCla
 | :--- | :--- |
 | **Classroom Wi-Fi blocks LAN port 8000** | Open two browser windows on the presenter laptop (`http://localhost:8000/lecturer_dashboard` and an incognito window at `http://localhost:8000/student_dashboard`), and copy-paste the QR URLs directly to demonstrate the exact same end-to-end flow. |
 | **Laptop webcam unavailable / blocked** | Use **Count People in Class Photo** with a sample `.jpg` or upload a short `.mp4` clip via **Choose Frame / Video → Process**. |
-| **No `OPENAI_API_KEY` or internet** | Lecture summary works offline with `.vtt`/`.srt`/`.txt` transcripts, and Homework Review automatically switches to `[Non-LLM Static Analysis]` + local TF-IDF similarity. |
+| **Live AI call slow or failing (429 / quota / 503)** | Show the stored results: the pre-generated summary in the Course Forum and **Show stored reviews** in Tab 2. Do not retry repeatedly in front of the class. A failed live call is shown, never hidden: the summary starts with "AI summary failed", and a review gets a red `llm_error` badge. |
+| **No AI key or internet** | Lecture summary works offline with `.vtt`/`.srt`/`.txt` transcripts, and Homework Review automatically switches to `[Non-LLM Static Analysis]` + local TF-IDF similarity. |
 | **Student device goes offline** | Posting a forum thread/reply or private message queues it in `localStorage` with a `Queued (offline)` badge and flushes automatically when back online. |

@@ -1,0 +1,10 @@
+This is test data for the Loomed lecture summarizer. Welcome to session two of Software Design one oh one.
+Today we look at the Strategy pattern.
+Imagine a price calculator with a long chain of if and else statements. Every branch is a different discount rule.
+Each time we add a rule, we edit the same class, and we risk breaking the other rules. That breaks the open closed principle.
+The Strategy pattern fixes this. First, we define an interface called discount strategy, with one method, apply.
+Second, every rule becomes its own small class that implements the interface.
+Third, the calculator receives a strategy in its constructor and simply calls apply.
+Now a new rule is a new class, and every rule can be tested on its own.
+A common question is how Strategy differs from State. In State, the object changes its own behavior. In Strategy, the client chooses the behavior.
+For homework one, refactor the price calculator into a strategy hierarchy and write boundary tests. This was test data. Thank you.

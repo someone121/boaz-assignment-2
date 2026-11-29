@@ -33,3 +33,11 @@ reports/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Promo video build scratch (throwaway DB, raw clips, frames)
+promo/.work/
+promo/*.mp4
+
+# Local test environment (invented data) and demo-data backups
+.test-env/
+.demo-backup/

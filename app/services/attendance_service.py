@@ -71,8 +71,17 @@ class TrackedPerson:
         self.total_dwell_seconds += max(0, elapsed_seconds)
 
 
+MOCK_DETECTOR_MODE = "mock"
+INVALID_IMAGE = "Invalid or unreadable image"
+
+
 class VisionTracker:
-    """YOLOv8n + ByteTrack person tracker with video sampling and graceful mock fallback."""
+    """YOLOv8n + ByteTrack person tracker with video sampling.
+
+    It never invents a count: an image or video that cannot be decoded is a 400. The mock
+    detector runs only when YOLO itself cannot load AND settings.ALLOW_MOCK_DETECTOR is set;
+    its results are labelled detector_mode "mock".
+    """
 
     def __init__(self, model_name: str = "yolov8n.pt") -> None:
         self.model_name = model_name
@@ -80,7 +89,26 @@ class VisionTracker:
         self._cv2 = None
         self._np = None
         self._initialized = False
-        self.mode = "mock_yolo_bytetrack"
+        self.mode = "not_loaded"
+
+    def _use_mock(self) -> bool:
+        """True when the mock detector may run; raises 503 when YOLO is missing and mock is not allowed."""
+        self._lazy_load()
+        if self._model is not None and self._cv2 is not None and self._np is not None:
+            return False
+        if not settings.ALLOW_MOCK_DETECTOR:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The person detector (YOLO) could not be loaded on this server.",
+            )
+        self.mode = MOCK_DETECTOR_MODE
+        return True
+
+    def _decode_image(self, data: bytes):
+        image = self._cv2.imdecode(self._np.frombuffer(data, dtype=self._np.uint8), self._cv2.IMREAD_COLOR)
+        if image is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_IMAGE)
+        return image
 
     def _lazy_load(self) -> None:
         if self._initialized:
@@ -97,7 +125,6 @@ class VisionTracker:
             self.mode = "yolov8n_bytetrack"
         except Exception:
             self._model = None
-            self.mode = "mock_yolo_bytetrack"
 
     @staticmethod
     def is_video(filename: str) -> bool:
@@ -118,16 +145,11 @@ class VisionTracker:
         return []
 
     def detect_tracks(self, frame_bytes: bytes, filename: str = "") -> list[int]:
-        """Run YOLOv8n + ByteTrack on an image, or simulate tracks in mock mode."""
-        self._lazy_load()
-        if self._model is not None and self._cv2 is not None and self._np is not None:
-            buf = self._np.frombuffer(frame_bytes, dtype=self._np.uint8)
-            image = self._cv2.imdecode(buf, self._cv2.IMREAD_COLOR)
-            if image is not None:
-                self.mode = "yolov8n_bytetrack"
-                return self._track_image(image)
-
-        self.mode = "mock_yolo_bytetrack"
+        """Run YOLOv8n + ByteTrack on an image (400 if it cannot be decoded), or the allowed mock."""
+        if not self._use_mock():
+            image = self._decode_image(frame_bytes)
+            self.mode = "yolov8n_bytetrack"
+            return self._track_image(image)
         seed = (len(frame_bytes) + len(filename)) % 5
         count = 3 + seed
         return list(range(1, count + 1))
@@ -140,12 +162,10 @@ class VisionTracker:
     ) -> dict[int, int]:
         """Sample frames from a video with OpenCV and run YOLO + ByteTrack on each.
 
-        Returns a mapping of ``{track_id: sampled_appearances}``. Falls back to
-        the mock tracker only when YOLO/OpenCV cannot load.
+        Returns a mapping of ``{track_id: sampled_appearances}``. A video OpenCV cannot open is a 400;
+        the mock tracker runs only when YOLO cannot load and ALLOW_MOCK_DETECTOR is set.
         """
-        self._lazy_load()
-        if self._model is None or self._cv2 is None:
-            self.mode = "mock_yolo_bytetrack"
+        if self._use_mock():
             seed = (len(video_bytes) + len(filename)) % 5
             return {tid: 1 for tid in range(1, 3 + seed + 1)}
 
@@ -159,8 +179,7 @@ class VisionTracker:
 
             cap = self._cv2.VideoCapture(str(tmp_path))
             if not cap.isOpened():
-                self.mode = "mock_yolo_bytetrack"
-                return {1: 1, 2: 1, 3: 1}
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or unreadable video")
 
             fps = cap.get(self._cv2.CAP_PROP_FPS) or 25.0
             if fps <= 0:
@@ -187,53 +206,50 @@ class VisionTracker:
                 tmp_path.unlink(missing_ok=True)
 
     def count_photo_with_boxes(self, image_bytes: bytes, filename: str = "photo.jpg") -> dict:
-        """Count people in a single class photo and draw bounding boxes."""
-        self._lazy_load()
-        if self._model is not None and self._cv2 is not None and self._np is not None:
-            buf = self._np.frombuffer(image_bytes, dtype=self._np.uint8)
-            image = self._cv2.imdecode(buf, self._cv2.IMREAD_COLOR)
-            if image is not None:
-                results = self._model(image, classes=[0], verbose=False)
-                boxes: list[dict] = []
-                annotated = image.copy()
-                if results and results[0].boxes is not None:
-                    for box in results[0].boxes:
-                        xyxy = box.xyxy[0].tolist()
-                        conf = float(box.conf[0]) if box.conf is not None else 0.0
-                        x1, y1, x2, y2 = [int(v) for v in xyxy]
-                        boxes.append({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "confidence": round(conf, 3)})
-                        self._cv2.rectangle(annotated, (x1, y1), (x2, y2), (82, 133, 192), 2)
-                        self._cv2.putText(
-                            annotated,
-                            f"Person {conf:.2f}",
-                            (x1, max(16, y1 - 6)),
-                            self._cv2.FONT_HERSHEY_SIMPLEX,
-                            0.5,
-                            (82, 133, 192),
-                            2,
-                        )
-                self._cv2.putText(
-                    annotated,
-                    f"Detected: {len(boxes)}",
-                    (16, 36),
-                    self._cv2.FONT_HERSHEY_SIMPLEX,
-                    1.0,
-                    (43, 46, 75),
-                    3,
-                )
-                ok, encoded = self._cv2.imencode(".jpg", annotated)
-                b64 = (
-                    f"data:image/jpeg;base64,{base64.b64encode(encoded.tobytes()).decode('ascii')}"
-                    if ok
-                    else None
-                )
-                self.mode = "yolov8n_photo"
-                return {
-                    "count": len(boxes),
-                    "boxes": boxes,
-                    "annotated_image_base64": b64,
-                    "detector_mode": self.mode,
-                }
+        """Count people in a single class photo and draw bounding boxes (400 if it cannot be decoded)."""
+        if not self._use_mock():
+            image = self._decode_image(image_bytes)
+            results = self._model(image, classes=[0], verbose=False)
+            boxes: list[dict] = []
+            annotated = image.copy()
+            if results and results[0].boxes is not None:
+                for box in results[0].boxes:
+                    xyxy = box.xyxy[0].tolist()
+                    conf = float(box.conf[0]) if box.conf is not None else 0.0
+                    x1, y1, x2, y2 = [int(v) for v in xyxy]
+                    boxes.append({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "confidence": round(conf, 3)})
+                    self._cv2.rectangle(annotated, (x1, y1), (x2, y2), (82, 133, 192), 2)
+                    self._cv2.putText(
+                        annotated,
+                        f"Person {conf:.2f}",
+                        (x1, max(16, y1 - 6)),
+                        self._cv2.FONT_HERSHEY_SIMPLEX,
+                        0.5,
+                        (82, 133, 192),
+                        2,
+                    )
+            self._cv2.putText(
+                annotated,
+                f"Detected: {len(boxes)}",
+                (16, 36),
+                self._cv2.FONT_HERSHEY_SIMPLEX,
+                1.0,
+                (43, 46, 75),
+                3,
+            )
+            ok, encoded = self._cv2.imencode(".jpg", annotated)
+            b64 = (
+                f"data:image/jpeg;base64,{base64.b64encode(encoded.tobytes()).decode('ascii')}"
+                if ok
+                else None
+            )
+            self.mode = "yolov8n_photo"
+            return {
+                "count": len(boxes),
+                "boxes": boxes,
+                "annotated_image_base64": b64,
+                "detector_mode": self.mode,
+            }
 
         seed = (len(image_bytes) + len(filename)) % 5
         count = 3 + seed
@@ -241,7 +257,6 @@ class VisionTracker:
             {"x1": 20 + i * 50, "y1": 30, "x2": 60 + i * 50, "y2": 140, "confidence": 0.9}
             for i in range(count)
         ]
-        self.mode = "mock_yolo_bytetrack"
         return {
             "count": count,
             "boxes": boxes,

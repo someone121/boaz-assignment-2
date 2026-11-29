@@ -1,4 +1,4 @@
-"""Pydantic v2 request and response schemas for SmartClass AI."""
+"""Pydantic v2 request and response schemas for Loomed."""
 
 from datetime import datetime
 from typing import Literal, Optional

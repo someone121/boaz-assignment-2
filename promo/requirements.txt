@@ -1,0 +1,7 @@
+# Dependencies for the promo pipeline only (promo/scripts). The app itself does not need these.
+# Install into the project venv:  pip install -r promo/requirements.txt
+# then download the browser:     python -m playwright install chromium
+playwright>=1.65,<2
+# Also used by the app; listed so the promo scripts install on their own.
+httpx>=0.27
+openpyxl>=3.1

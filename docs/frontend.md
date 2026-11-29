@@ -2,6 +2,10 @@
 
 The frontend is plain HTML + vanilla ES6 modules in `static/`. FastAPI serves it directly. There is **no build step, no npm, and no framework**: edit a file and reload the browser.
 
+> **Note:** internal identifiers still use the former name SmartClass: the WebSocket client class `SmartClassSocket` and the `localStorage` keys `smartclass_*`. They were kept on purpose when the product was renamed to Loomed, so signed-in users and queued offline posts survive the update.
+
+The logo and favicon are one file, `static/img/loomed-mark.svg`.
+
 See also: [backend.md](backend.md) · [docker.md](docker.md) · [../README.md](../README.md)
 
 ---
@@ -31,6 +35,7 @@ static/
 ├── lecturer_dashboard.html  Lecturer control center (desktop-first, 4 tabs)
 ├── student_dashboard.html   Student view (mobile-first; also the QR landing page)
 ├── forum.html               Course forum (threads + replies)
+├── img/loomed-mark.svg      Logo tile and favicon
 └── js/
     ├── api.js        Axios instance + one wrapper function per backend endpoint
     ├── ws.js         SmartClassSocket: WebSocket client with auto-reconnect

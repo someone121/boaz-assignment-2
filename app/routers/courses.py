@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Course, Enrollment, Student, User, utcnow
+from app.services.uploads import ROSTER_UPLOAD, read_validated
 from app.schemas import (
     CourseCreate,
     CourseLecturerUpdate,
@@ -248,8 +249,9 @@ async def import_course_students(
     if course is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found.")
 
-    raw = await file.read()
-    filename = (file.filename or "roster.csv").lower()
+    upload = await read_validated(file, ROSTER_UPLOAD, "student roster")
+    raw = upload.data
+    filename = upload.filename.lower()
     names: list[str] = []
 
     if filename.endswith(".xlsx"):

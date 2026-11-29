@@ -7,7 +7,7 @@ flowchart LR
     Lecturer["Lecturer"]
     Student["Student"]
 
-    subgraph SmartClass["SmartClass AI System"]
+    subgraph Loomed["Loomed System"]
         UC1["UC-1: Track Visual Attendance & Export CSV/XLSX"]
         UC2["UC-2: QR Self Check-In"]
         UC3["UC-3: Count People in Class Photo"]

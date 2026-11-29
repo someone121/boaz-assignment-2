@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:05.000 --> 00:00:12.000
+This week: the Observer pattern, letting many listeners react when one object changes.
+
+00:04:10.000 --> 00:04:20.000
+A subject keeps a list of observers and notifies each one through a shared update method.
+
+00:11:30.000 --> 00:11:42.000
+Our live poll chart is an observer: every new vote pushes an update to the dashboard.
+
+00:19:00.000 --> 00:19:10.000
+Remember to unsubscribe observers, or old listeners will leak memory.
