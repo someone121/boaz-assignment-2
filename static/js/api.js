@@ -11,12 +11,27 @@ const apiClient = axios.create({
 // (reviews run one after another), so AI endpoints get a much longer timeout.
 const AI_TIMEOUT_MS = 30 * 60 * 1000;
 
+// FastAPI validation errors (422) send `detail` as a list of {loc, msg}; turn it into readable text
+// instead of "[object Object]", e.g. "full name: String should have at most 100 characters".
+function describeErrorDetail(detail) {
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => {
+        const field = Array.isArray(d?.loc) ? String(d.loc[d.loc.length - 1]).replace(/_/g, " ") : "";
+        return `${field && field !== "body" ? `${field}: ` : ""}${d?.msg || "invalid value"}`;
+      })
+      .join("; ");
+  }
+  if (detail && typeof detail === "object") return detail.msg || "Request failed";
+  return detail;
+}
+
 // Normalize expired-token errors (403 / 410) for consistent UI messaging.
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error?.response?.status;
-    const detail = error?.response?.data?.detail || error.message || "Request failed";
+    const detail = describeErrorDetail(error?.response?.data?.detail) || error.message || "Request failed";
     if (status === 403 || status === 410) {
       error.isWindowExpired = true;
       error.friendlyMessage = detail || "The 5-minute submission window has closed.";

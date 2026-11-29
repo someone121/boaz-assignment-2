@@ -48,6 +48,10 @@ class LLM:
 
 def get_llm() -> Optional[LLM]:
     """Return a client for the active provider, or None when AI is not configured."""
+    if settings.AI_MOCK:  # test environment: canned responses, no network, no quota
+        from app.services.llm_mock import mock_llm
+
+        return mock_llm()
     provider = settings.ai_provider()
     if not provider:
         return None

@@ -183,6 +183,9 @@ def health_check(db: Session = Depends(get_db)) -> dict:
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "database": "connected",
+        # Only set in the test environment, so scripts can refuse to touch anything else.
+        **({"environment": settings.LOOMED_ENV} if settings.LOOMED_ENV else {}),
+        **({"ai_mock": True} if settings.AI_MOCK else {}),
     }
 
 

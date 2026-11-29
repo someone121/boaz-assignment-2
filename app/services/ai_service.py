@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import Course, ForumPost, HomeworkReview, LectureSession, LectureSummary, utcnow
 from app.services.llm import LLM, call_with_backoff, chat, get_llm
 from app.services.llm_json import REVIEW_RESPONSE_FORMAT, RUBRIC_KEYS, parse_review
@@ -210,7 +211,8 @@ class AIServiceAgent:
             if has_wav:
                 audio_target = wav_path
 
-            if llm is not None and llm.provider == "gemini" and has_wav:
+            # Gemini (and the test mock) take audio through chat completions; OpenAI uses Whisper below.
+            if llm is not None and llm.provider in {"gemini", "mock"} and has_wav:
                 try:
                     text = self._transcribe_with_gemini(llm, wav_path, Path(tmp_dir))
                     if text:
@@ -442,11 +444,23 @@ class AIServiceAgent:
 
         owner, repo = parsed
         clone_url = f"https://github.com/{owner}/{repo}.git"
+        git_options: list[str] = []
+        if settings.REPO_MIRROR_DIR:  # test environment: local repos instead of GitHub
+            mirrored = Path(settings.REPO_MIRROR_DIR) / owner / f"{repo}.git"
+            if not mirrored.exists():
+                return {
+                    "fetched": False,
+                    "error": f"{owner}/{repo} is not in the local test mirror.",
+                    "file_count": 0, "test_file_count": 0, "readme_length": 0, "loc": 0,
+                    "language_mix": {}, "code_corpus": "", "prompt_context": "",
+                }
+            clone_url = str(mirrored)
+            git_options = ["-c", "safe.directory=*"]  # bind-mounted repos have a different owner
         with tempfile.TemporaryDirectory() as tmp_dir:
             target = Path(tmp_dir) / "repo"
             try:
                 proc = subprocess.run(
-                    ["git", "clone", "--depth", "1", "--single-branch", clone_url, str(target)],
+                    ["git", *git_options, "clone", "--depth", "1", "--single-branch", clone_url, str(target)],
                     capture_output=True,
                     text=True,
                     timeout=20,

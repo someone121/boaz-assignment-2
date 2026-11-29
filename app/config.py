@@ -65,6 +65,16 @@ class Settings:
     DEMO_MODE: bool = os.getenv("DEMO_MODE", "").lower() in {"1", "true", "yes"}
     VIDEO_SAMPLE_INTERVAL_SECONDS: int = int(os.getenv("VIDEO_SAMPLE_INTERVAL_SECONDS", "5"))
     PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    # Test-environment switches. Read from the process environment only (never from .env),
+    # so the demo cannot pick them up by accident. See docs/testing-strategy.md.
+    LOOMED_ENV: str = os.getenv("LOOMED_ENV", "").strip().lower()
+    # AI_MOCK=1: canned AI responses from fixtures instead of a provider (no quota used).
+    AI_MOCK: bool = os.getenv("AI_MOCK", "").strip().lower() in {"1", "true", "yes"}
+    AI_MOCK_FIXTURES: str = os.getenv(
+        "AI_MOCK_FIXTURES", str(BASE_DIR / "tests" / "fixtures" / "dummy" / "llm")
+    )
+    # Clone github.com/<owner>/<repo> from <dir>/<owner>/<repo>.git instead (offline test repos).
+    REPO_MIRROR_DIR: str = os.getenv("LOOMED_REPO_MIRROR_DIR", "").strip()
 
     def ai_provider(self) -> str:
         """The active AI provider ("gemini" / "openai"), or "" when no usable key is configured."""
