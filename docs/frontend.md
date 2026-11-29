@@ -112,6 +112,20 @@ socket.connect(sessionId);   // calling again switches channel
 - Reconnects with backoff: 1 s growing ×1.5 up to 15 s.
 - Event names and payloads are listed in [backend.md §7](backend.md#7-websocket).
 
+Which page listens to which event:
+
+| Event | Listened to by | What the page does |
+| :--- | :--- | :--- |
+| `QUIZ_UPDATE` | `lecturer.js` | Updates the live quiz chart and response counter |
+| `POLL_UPDATE` | `lecturer.js`, `student.js` | Updates the poll chart; shows "Poll Closed" on phones |
+| `ATTENDANCE_UPDATE` | `lecturer.js` | Adds a self check-in row to the roster |
+| `ATTENDANCE_DONE` | `lecturer.js` | Toast "Session complete: N student(s) present" with a **Download CSV** link |
+| `SUMMARY_READY` | `lecturer.js` | Renders the lecture summary (other tabs; the uploading tab uses the HTTP response) |
+| `FORUM_THREAD_NEW` | `forum.js`, `lecturer.js` | Prepends the thread live; lecturer gets a toast |
+| `FORUM_COMMENT_NEW` | `forum.js` | Appends the reply live |
+| `STUDENT_MESSAGE_NEW` | `lecturer.js` | Adds the private message to **Student Messages / Suggestions** |
+| `NEW_FORUM_POST` | *(no page yet)* | Sent for the legacy session feed (e.g. a summary uploaded without a course). Course forum pages use `FORUM_THREAD_NEW` instead |
+
 ### `ui.js`
 
 | Function | Use |

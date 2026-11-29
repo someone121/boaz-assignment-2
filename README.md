@@ -37,7 +37,7 @@ A 59-second tour of the real app: class-photo attendance, QR check-in, a live po
 | [docs/docker.md](docs/docker.md) | Image, Compose, volumes, deployment, troubleshooting |
 | [docs/conclusion.md](docs/conclusion.md) | Results, limitations, lessons learned, future work |
 
-Assignment documents (requirements and design, written before implementation): [SRS](docs/software_requirements_specification.md), [technical blueprint](docs/technical_system_blueprint.md), [extended spec (Hebrew)](docs/extended_system_specification.md), [original project readme](docs/project_readme.md).
+Assignment documents (requirements and design, written before implementation): [SRS](docs/software_requirements_specification.md), [extended spec (Hebrew)](docs/extended_system_specification.md). Historical, superseded: [technical blueprint](docs/archive/technical_system_blueprint.md), [original project readme](docs/archive/project_readme.md).
 
 ---
 
@@ -62,7 +62,7 @@ Assignment documents (requirements and design, written before implementation): [
 3. **F3 — Instant KISS Polls (Implemented):**
    - 2–4 option polls with live Chart.js updates and `POST /api/poll/{poll_id}/close`.
 4. **F4 — AI Lecture Summary (Implemented):**
-   - Parses `.vtt`, `.srt`, `.txt`, `.md` with timestamps; extracts audio via `ffmpeg` and transcribes via OpenAI Whisper or `faster-whisper` (explicitly reporting `Transcription Unavailable` if neither is configured).
+   - Parses `.vtt`, `.srt`, `.txt`, `.md` with timestamps; extracts audio via `ffmpeg` and transcribes with Gemini (`gemini-3.5-flash-lite`, audio sent through the OpenAI-compatible endpoint); fallbacks are the OpenAI Whisper API (`AI_PROVIDER=openai`) and local `faster-whisper`, and it explicitly reports `Transcription Unavailable` if none is available.
    - Chunks long transcripts into 5 structured sections and publishes to the course forum.
 5. **F5 — AI Homework Review & Cohort Comparison (Implemented):**
    - Shallow `git clone --depth 1` of GitHub repos, 5-criterion rubric scoring (LLM or `[Non-LLM Static Analysis]`), TF-IDF cosine similarity flagging, cohort percentiles, and student self-submission.
@@ -95,7 +95,7 @@ Browser (static/)                         FastAPI process (app/)                
 ```text
 app/            FastAPI backend: main.py, config, database, models, schemas, routers/, services/
 static/         Frontend pages (*.html) and js/ modules
-tests/          pytest suite (conftest.py isolates DB, files, YOLO and OpenAI)
+tests/          pytest suite (conftest.py isolates DB, files, YOLO and the AI provider)
 docs/           Backend, frontend and Docker docs + assignment specs
 data/           SQLite database (created at runtime, git-ignored)
 uploads/        Uploaded Excel banks and lecture files (runtime)
@@ -205,13 +205,16 @@ Created at startup if the ID doesn't exist yet. The sample courses that have no 
 python -m pytest -q
 ```
 
-About 80 tests cover:
+The tests cover:
 
 - auth and startup seeding;
 - enrollment and the course forum's access rules;
 - quiz expiry, polls, attendance and CSV export;
-- the AI endpoints and WebSocket events;
+- the AI endpoints (Gemini client, backoff, review-JSON parsing) and WebSocket events;
+- upload validation, the no-fabricated-count rule and near-copy detection;
 - that the frontend's API calls match real backend routes.
+
+End-to-end checks on invented TEST DATA run in an isolated environment: see [docs/testing-strategy.md](docs/testing-strategy.md#isolated-test-environment-with-invented-data).
 
 Each test runs on its own temporary database, so your `data/smartclass.db` is never touched. Details: [docs/backend.md §9](docs/backend.md#9-tests).
 

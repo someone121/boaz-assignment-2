@@ -94,7 +94,23 @@ async def lifespan(_app: FastAPI):
     init_db()
     _seed_default_courses()
     _seed_default_lecturer()
+    _warn_about_default_secrets()
     yield
+
+
+def _warn_about_default_secrets() -> None:
+    """Loud log warning when the demo still uses default secrets (never logs the values)."""
+    weak = []
+    if settings.SECRET_KEY in {"", "supersecret_kiss_key"} or len(settings.SECRET_KEY) < 16:
+        weak.append("SECRET_KEY is the default or shorter than 16 characters")
+    if settings.DEFAULT_LECTURER_PASSWORD == "admin123":
+        weak.append("DEFAULT_LECTURER_PASSWORD is 'admin123'")
+    if weak:
+        logger.warning(
+            "SECURITY: %s. Fine on a private LAN; never expose this server through a public tunnel "
+            "until both are set in .env before the first start (see DEMO.md).",
+            "; ".join(weak),
+        )
 
 
 settings.ensure_directories()

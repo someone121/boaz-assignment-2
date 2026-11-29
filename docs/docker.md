@@ -64,7 +64,8 @@ One service, `loomed-app` (container name `loomed`), on port **8000:8000**, with
 | `PUBLIC_BASE_URL` | `${PUBLIC_BASE_URL:-}` | setting it in `.env` (e.g. `http://192.168.1.42:8000`) so QRs use LAN IP while lecturer uses `localhost` for webcam |
 | `DEMO_MODE` | *(unset / false)* | set `DEMO_MODE=true` to return preview numbers on empty session reports |
 | `VIDEO_SAMPLE_INTERVAL_SECONDS` | `5` | OpenCV sampling interval for uploaded attendance videos |
-| `DEFAULT_LECTURER_ID` / `_NAME` / `_PASSWORD` | `111111111` / `Default Lecturer` / `admin123` | **editing compose** (hard-coded there, so the values in `.env` are ignored) |
+| `DEFAULT_LECTURER_ID` / `_NAME` / `_PASSWORD` | `${...:-111111111}` / `Default Lecturer` / `admin123` | setting them in `.env` **before the first start** (the account is created once) |
+| `DEMO_MODE`, `VIDEO_SAMPLE_INTERVAL_SECONDS`, `MAX_IMAGE_UPLOAD_MB`, `MAX_MEDIA_UPLOAD_MB`, `MAX_DOCUMENT_UPLOAD_MB` | `false`, `5`, `20`, `1024`, `10` | setting them in `.env` |
 
 Compose reads `.env` only to fill in `${...}` placeholders. It is not passed to the container as a whole. `APP_HOST` / `APP_PORT` in `.env.example` are not used.
 
@@ -98,7 +99,7 @@ The compose file is set up for **development**: `./app` and `./static` are mount
 For a **production / demo server**:
 
 1. Remove the `./app` and `./static` volume lines so the container runs exactly what was built.
-2. Set a strong `SECRET_KEY` in `.env`, and a new `DEFAULT_LECTURER_PASSWORD` in compose, **before the first start**. The password only applies when the account is created, and changing `SECRET_KEY` later breaks every existing lecturer password.
+2. Set a strong `SECRET_KEY` and a new `DEFAULT_LECTURER_PASSWORD` in `.env` **before the first start** (`start.ps1 -Tunnel` refuses to open a public tunnel while either is a default). The password only applies when the account is created, and changing `SECRET_KEY` later breaks every existing lecturer password.
 3. Put the app behind HTTPS (§5). The webcam (`getUserMedia`) only works on HTTPS or `localhost`.
 
 ---

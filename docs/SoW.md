@@ -28,7 +28,7 @@ Academic lectures often suffer from slow manual roll-call, low real-time student
 - Zero-build static HTML5/Tailwind/Vanilla JS frontend for Lecturers and mobile Students.
 - YOLOv8n + ByteTrack image/video person tracking and photo counting (with graceful mock fallback).
 - Student self check-in QR, 5-minute timed Excel quizzes, instant closeable polls, real-time course forum, and private lecturer inbox.
-- Lecture summarization (`.txt`, `.md`, `.vtt`, `.srt`, plus `ffmpeg` + Whisper/`faster-whisper` for media).
+- Lecture summarization (`.txt`, `.md`, `.vtt`, `.srt`, plus `ffmpeg` + Gemini audio transcription for media, with Whisper / `faster-whisper` as fallbacks).
 - GitHub homework repository shallow cloning, 5-criterion rubric scoring, static metrics fallback, and TF-IDF cohort similarity comparison.
 - Docker & Docker Compose packaging and 10-minute in-class demo script (`DEMO.md`).
 
@@ -44,7 +44,7 @@ Academic lectures often suffer from slow manual roll-call, low real-time student
 
 | Phase | Deliverable | Status |
 | :--- | :--- | :--- |
-| **Phase 1: Core & Gaps** | FastAPI + SQLite schema, F1–F5 backend & frontend, offline queue, `.xlsx` export, real repo review, 92 `pytest` tests | Complete |
+| **Phase 1: Core & Gaps** | FastAPI + SQLite schema, F1–F5 backend & frontend, offline queue, `.xlsx` export, real repo review, automated `pytest` suite | Complete |
 | **Phase 2: Design Docs** | `README.md`, `tools-report.md`, `SoW.md`, `SRS.md`, `use-cases.md`, `components.md`, `class-diagrams.md`, `sequence-diagrams.md`, `testing-strategy.md`, updated `backend.md`/`frontend.md`/`docker.md` | Complete |
 | **Phase 3: Conclusion & Demo** | `docs/conclusion.md`, `DEMO.md`, final Docker & live classroom verification | Complete (awaiting live demo measurements) |
 
@@ -67,7 +67,7 @@ Academic lectures often suffer from slow manual roll-call, low real-time student
 - **Risks & Mitigations:**
   - *Classroom Wi-Fi blocks LAN port 8000* → Fallback to localhost dual-browser demo or mobile hotspot.
   - *Webcam unavailable* → Fallback to single class photo counter or pre-recorded `.mp4` upload.
-  - *No `OPENAI_API_KEY` or Whisper model* → `.vtt`/`.srt` summaries and `[Non-LLM Static Analysis]` + TF-IDF homework comparison still work offline.
+  - *No AI key (`GEMINI_API_KEY`, or `OPENAI_API_KEY` as the alternative) and no local `faster-whisper`* → `.vtt`/`.srt` summaries and `[Non-LLM Static Analysis]` + code-similarity homework comparison still work offline.
 
 ---
 

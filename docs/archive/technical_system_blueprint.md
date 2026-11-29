@@ -1,7 +1,9 @@
 # Loomed - Comprehensive Technical Blueprint & Specification
 
+> **Historical — superseded by the docs in [/docs](..).** Written before implementation; kept for the record. It does not describe the current design (for example, it predates the Gemini AI provider). See [README](../../README.md) and the documents in [docs/](..).
+
 **Course:** Introduction to Software Engineering (Ex2)  
-**Authors:** Ron Perelman (212418735), Shlomo Tousieh Cohen (331294710)  
+**Authors:** Ron Perelman, Shlomo Tousieh Cohen  
 **Target Repository:** `someone121/boaz-assignment-1`
 
 ---

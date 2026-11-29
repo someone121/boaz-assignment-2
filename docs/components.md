@@ -31,13 +31,17 @@ flowchart TB
         PollSvc["poll_service"]
         AISvc["AIServiceAgent"]
         WSMgr["ConnectionManager (ws_manager)"]
+        Uploads["uploads.py (upload validation: allowlist, size, content)"]
+        Sim["code_similarity.py (normalized code, TF-IDF 4-grams, tiers)"]
+        LLM["llm.py (AI client + backoff) / llm_json.py (review JSON) / llm_mock.py (test only)"]
+        TLS["tls.py (extra CA for AI client + git)"]
     end
 
     subgraph Storage["Data & External Services"]
         DB["SQLite (data/smartclass.db, WAL)"]
         Files["uploads/ & reports/"]
         CV["YOLOv8n + ByteTrack + OpenCV"]
-        ExtAI["OpenAI API / faster-whisper / ffmpeg / git"]
+        ExtAI["Gemini API (flash-lite, OpenAI-compatible endpoint) / Whisper + faster-whisper fallbacks / ffmpeg / git"]
     end
 
     Login --> ApiJS
@@ -57,6 +61,10 @@ flowchart TB
     ApiJS --> R_AI
     WsJS <-->|WebSocket| R_WS
 
+    R_Att --> Uploads
+    R_Quiz --> Uploads
+    R_Course --> Uploads
+    R_AI --> Uploads
     R_Att --> AttMgr
     R_Quiz --> QuizMgr
     R_Poll --> PollSvc
@@ -70,7 +78,11 @@ flowchart TB
     QuizMgr --> DB
     PollSvc --> DB
     AISvc --> DB
-    AISvc --> ExtAI
+    AISvc --> Sim
+    AISvc --> LLM
+    LLM --> TLS
+    LLM --> ExtAI
+    AISvc -->|git clone| ExtAI
     Main --> DB
     R_Course --> DB
     R_Forum --> DB
@@ -88,5 +100,8 @@ flowchart TB
 | **Quiz Router & Manager** | `app/routers/quiz.py`, `quiz_service.py` | `.xlsx` bank import, 300s token issuance & validation, track linking | `load_questions_from_excel`, `trigger_question`, `submit_answer` |
 | **Polls Router & Service** | `app/routers/polls.py`, `poll_service.py` | Create, tally, vote, and close 2–4 option polls | `create_poll`, `submit_vote`, `close_poll` |
 | **Courses & Forum Routers** | `app/routers/courses.py`, `forum.py` | Course catalog, enrollment approval, roster import, course forum, private inbox | `list_courses`, `import_course_students`, `create_course_post`, `mark_post_as_read` |
-| **AI Router & Agent** | `app/routers/ai.py`, `ai_service.py` | `.vtt`/`.srt`/Whisper transcription, chunked summaries, GitHub clone + TF-IDF review | `summarize_lecture`, `review_homework` |
+| **AI Router & Agent** | `app/routers/ai.py`, `ai_service.py` | `.vtt`/`.srt` parsing, Gemini audio transcription (Whisper / `faster-whisper` fallbacks), chunked summaries, GitHub clone + rubric review + code similarity | `summarize_lecture`, `review_homework` |
+| **Upload Validation** | `app/services/uploads.py` | Server-side checks for every upload before it is saved or posted: UI-identical extension allowlist (415), size limit (400), content check with Pillow / OpenCV, file signature + ffprobe, openpyxl (400); base-name-only file names | `read_validated`, `check_image`, `check_media`, `check_xlsx`, `check_text` |
+| **Code Similarity** | `app/services/code_similarity.py` | Normalizes code (comments/whitespace removed, identifiers and literals replaced), TF-IDF over token 4-grams, tiers likely copy ≥ 0.85 / review 0.70-0.85 | `normalize_tokens`, `similarity_matrix`, `similarity_tier` |
+| **AI Client** | `app/services/llm.py`, `llm_json.py`, `llm_mock.py`, `tls.py` | Gemini `gemini-3.5-flash-lite` through the OpenAI-compatible endpoint (OpenAI optional); backoff on 429/503/dropped connections, fail-fast on daily quota; lenient + validated review JSON; test-only mock (`AI_MOCK`); extra CA trust | `get_llm`, `chat`, `call_with_backoff`, `parse_review`, `ssl_context` |
 | **WebSocket Manager** | `app/services/ws_manager.py`, `routers/ws.py` | In-memory socket registry by `session_id` / `course:{id}` / `global` | `connect`, `disconnect`, `broadcast_event` |

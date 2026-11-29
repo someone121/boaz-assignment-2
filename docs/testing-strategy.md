@@ -2,7 +2,7 @@
 
 ## 1. Test Levels
 
-1. **Unit Tests:** Pure domain logic (`PresencePolicy`, `TimedTokenManager`, `.xlsx` parser, `.vtt`/`.srt` parser, `_inspect_directory`, TF-IDF similarity).
+1. **Unit Tests:** Pure domain logic (`PresencePolicy`, `TimedTokenManager`, `.xlsx` parser, `.vtt`/`.srt` parser, `_inspect_directory`, code normalization and similarity tiers, review-JSON parsing, backoff, upload content checks, TLS trust).
 2. **API & Integration Tests:** FastAPI `TestClient` against an isolated temporary SQLite database per test (`tests/conftest.py`), verifying status codes, DB state, and CSV/XLSX exports.
 3. **WebSocket Tests:** `ConnectionManager` unit fan-out/dead-socket pruning + live `TestClient.websocket_connect` event delivery (`POLL_UPDATE`, `ATTENDANCE_DONE`, `FORUM_THREAD_NEW`, `FORUM_COMMENT_NEW`, `STUDENT_MESSAGE_NEW`).
 4. **Frontend Contract Tests:** `tests/test_frontend_contract.py` verifies every HTML route, `<script>` tag, ES6 `./` import, role guard, and every URL in `static/js/api.js` against FastAPI's OpenAPI schema.
@@ -19,7 +19,14 @@
 | `VisionTracker` & `AttendanceManager` | `tests/test_sessions_attendance_ai.py`, `tests/test_phase1_features.py` |
 | `TimedTokenManager` & `QuizSessionManager` | `tests/test_quiz_tokens.py`, `tests/test_excel_parser.py`, `tests/test_quiz_and_polls_api.py` |
 | `poll_service` & `routers/polls.py` | `tests/test_quiz_and_polls_api.py`, `tests/test_phase1_features.py`, `tests/test_websocket.py` |
-| `AIServiceAgent` & `routers/ai.py` | `tests/test_sessions_attendance_ai.py`, `tests/test_phase1_features.py` |
+| `AIServiceAgent` & `routers/ai.py` | `tests/test_sessions_attendance_ai.py`, `tests/test_phase1_features.py`, `tests/test_llm_review.py`, `tests/test_ai_provider.py` |
+| `llm.py` (`LLM`, `get_llm`, `chat`, `call_with_backoff`, `QuotaExhaustedError`) & `config.ai_provider()` | `tests/test_ai_provider.py`, `tests/test_llm_review.py` |
+| `llm_json.py` (`ReviewPayload`, `RubricCriterion`, `parse_review`) | `tests/test_llm_review.py` |
+| `llm_mock.py` (`AI_MOCK`) & test-environment switches | `tests/test_test_env_hooks.py` |
+| `tls.py` (extra CA for the AI client and git) | `tests/test_llm_review.py` |
+| `code_similarity.py` (`normalize_tokens`, `similarity_matrix`, `similarity_tier`) | `tests/test_upload_validation.py`, `tests/test_phase1_features.py` |
+| `uploads.py` (`read_validated`, content checks) & `VisionTracker` mock rule (`ALLOW_MOCK_DETECTOR`) | `tests/test_upload_validation.py` |
+| Branding (`Loomed` name, favicon, wordmark) | `tests/test_branding.py` |
 | `ConnectionManager` & `routers/ws.py` | `tests/test_websocket.py`, `tests/test_phase1_features.py` |
 | `routers/courses.py` (`Course`, `Enrollment`, roster import) | `tests/test_courses_and_enrollment.py`, `tests/test_phase1_features.py` |
 | `routers/forum.py` (`ForumPost`, `ForumComment`) | `tests/test_course_forum.py`, `tests/test_phase1_features.py` |
@@ -31,17 +38,21 @@
 ## 3. Mocking Strategy (`tests/conftest.py`)
 
 - **SQLite Isolation:** Each test receives a fresh temporary `test_smartclass.db` in `tmp_path` via `monkeypatch` on `database.engine` and `main.SessionLocal`.
-- **YOLO / OpenCV:** `attendance_manager.tracker._initialized = True` and `_model = None` so tests run in deterministic `mock_yolo_bytetrack` mode without downloading weights (individual video-sampling tests monkeypatch `detect_video_tracks`).
+- **YOLO / OpenCV:** `attendance_manager.tracker._initialized = True`, `_model = None` and `ALLOW_MOCK_DETECTOR = True`, so tests run with the labelled `mock` detector without downloading weights (individual video-sampling tests monkeypatch `detect_video_tracks`). Uploaded test images are real Pillow images, because unreadable images are rejected. `test_real_yolo_counts_the_test_class_photo` runs real YOLO and is skipped where ultralytics is not installed (it runs inside the Docker image).
+- **Media probing:** `uploads.probe_streams` is patched to "ffprobe not installed", so audio/video uploads are checked by file signature only.
 - **AI provider:** `conftest.py` blanks `GEMINI_API_KEY`, `OPENAI_API_KEY`, `AI_PROVIDER` and `AI_MODEL`, so tests never call a real provider. `tests/test_ai_provider.py` covers provider selection and Gemini audio transcription with a fake client.
-- **GitHub Cloning:** `ai_service._fetch_repository_snapshot` is monkeypatched in `conftest.py` so tests never make network calls; `_inspect_directory` and `_compute_tfidf_similarity_matrix` are tested directly against `tmp_path` repositories.
+- **GitHub Cloning:** `ai_service._fetch_repository_snapshot` is monkeypatched in `conftest.py` so tests never make network calls; `_inspect_directory` and the similarity matrix are tested directly against `tmp_path` repositories and the fixture repos in `tests/fixtures/dummy/repos/`.
 
 ---
 
 ## 4. Running Tests & Measuring Coverage
 
 ```bash
-# Run full suite (92 tests)
+# Run the full suite (the summary line reports the current test count)
 python -m pytest -q
+
+# Inside the Docker image as well (adds the real-YOLO test that is skipped without ultralytics)
+docker compose exec loomed-app python -m pytest -q -p no:cacheprovider
 
 # Measure coverage (target >= 80% on app/)
 pip install pytest-cov

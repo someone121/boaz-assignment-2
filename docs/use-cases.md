@@ -66,7 +66,7 @@ flowchart LR
 
 ### F4: Lecture Summary
 - **UC-8 (Transcript & Recording Summarizer):** *As a Lecturer, I want to upload a `.vtt`/`.srt`/`.mp4` recording and get a structured summary published to the course forum.*
-  - **Acceptance:** Subtitles retain timestamps; audio uses Whisper/`faster-whisper` or reports `transcription_available: false`; structured summary publishes to the course forum.
+  - **Acceptance:** Subtitles retain timestamps; audio is transcribed by Gemini (`gemini-3.5-flash-lite` via the OpenAI-compatible endpoint), with the Whisper API or `faster-whisper` as fallbacks, or reports `transcription_available: false`; structured summary publishes to the course forum.
 
 ### F5: Homework Review
 - **UC-9 (Real Repo Review & Cohort Comparison):** *As a Student, I want to submit my GitHub repo for rubric feedback and see how I compare, and as a Lecturer, I want a cohort table with similarity flags.*

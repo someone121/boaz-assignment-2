@@ -4,7 +4,28 @@ This script walks through a live 10-minute classroom demonstration of **Loomed**
 
 ---
 
+## Security Before the First Start (once, before anything else)
+
+The demo may be reached through a public tunnel, which puts the lecturer login on the internet. Set both of these in `.env` **before the very first start**:
+
+```ini
+SECRET_KEY=<a long random string, at least 16 characters>
+DEFAULT_LECTURER_PASSWORD=<a strong password>
+```
+
+PowerShell can make a random key: `[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))`.
+
+- The lecturer account is created **once**, with the password set at that moment. Changing `DEFAULT_LECTURER_PASSWORD` later does nothing for an existing account.
+- `SECRET_KEY` salts the password hashes, so changing it later breaks every existing lecturer login.
+- **Already started with the defaults?** Stop the app, move `data/smartclass.db` (plus its `-wal` / `-shm` files) out of `data/` as a backup, set both values, and start again. This creates a fresh database: courses, sessions and forum posts start empty.
+
+**Start the demo with `.\start.ps1`** (or `.\start.ps1 -Tunnel` for a public Cloudflare tunnel). `-Tunnel` **refuses to start** while `SECRET_KEY` is missing, the default or shorter than 16 characters, while `DEFAULT_LECTURER_PASSWORD` is missing or `admin123`, or while the stored lecturer account still accepts `admin123`. Without `-Tunnel` the same problems only print a yellow warning, which is fine on a private classroom LAN. The server log also warns at every start while a default is in use.
+
+---
+
 ## Pre-Class Checklist (Run 5 Minutes Before Demo)
+
+- [ ] **Security defaults replaced** (see above) if the demo will be reachable through a tunnel.
 
 - [ ] **AI key set and tested:** Verify `.env` has a valid `GEMINI_API_KEY` (or `AI_PROVIDER=openai` with `OPENAI_API_KEY`) for LLM summaries, reviews and audio transcription. Without a key, `.vtt`/`.srt`/`.txt` summaries and `[Non-LLM Static Analysis]` reviews work offline.
 - [ ] **AI results pre-generated** (see *Pre-Class: Pre-Generate the AI Results* below). Done the day before, not 5 minutes before.
@@ -53,9 +74,10 @@ python -c "from app.services.llm import get_llm, chat; l = get_llm(); print(l.la
 ## Pre-Demo Setup (2 minutes before class)
 
 1. **Start the server on your laptop:**
-   ```bash
-   docker compose up --build -d
-   # OR locally:
+   ```powershell
+   .\start.ps1            # docker compose up -d + health check + security check
+   # .\start.ps1 -Tunnel  # public HTTPS tunnel (refused while security defaults are in place)
+   # OR without Docker:
    # python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
 2. **Find your LAN IP** (so student phones on the same Wi-Fi can scan QR codes):
@@ -63,7 +85,7 @@ python -c "from app.services.llm import get_llm, chat; l = get_llm(); print(l.la
    - macOS/Linux: `hostname -I`
 3. **Open the Lecturer Dashboard via LAN IP** (not `localhost`!):
    - Navigate to `http://<LAN_IP>:8000/`
-   - Sign in as Lecturer: ID `111111111`, Password `admin123`
+   - Sign in as Lecturer: ID `111111111` (or your `DEFAULT_LECTURER_ID`) with the `DEFAULT_LECTURER_PASSWORD` you set in `.env` (`admin123` only if you kept the private-LAN default)
 4. **Optional:** Seed the class roster in **Tab 4 → Import Student Roster** using a CSV/XLSX of student first names (no ID numbers needed).
 
 ---

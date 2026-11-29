@@ -41,3 +41,6 @@ promo/*.mp4
 # Local test environment (invented data) and demo-data backups
 .test-env/
 .demo-backup/
+
+# Real course material (class photos/clips of real people): never commit
+data/samples/

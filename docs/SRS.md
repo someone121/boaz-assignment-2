@@ -104,6 +104,12 @@ These were found missing during end-to-end testing with invented data and are de
 | FR-1.8 | UC-4 | `TimedTokenManager`, `QuizSessionManager` | `test_quiz_tokens.py`, `test_quiz_and_polls_api.py`, `test_api_integration.py` |
 | FR-2.1 – FR-2.4 | UC-5, UC-6 | `forum.py`, `ws_manager.py`, `forum.js`, `student.js` | `test_course_forum.py`, `test_phase1_features.py` |
 | FR-3.1 – FR-3.2 | UC-7 | `polls.py`, `poll_service.py` | `test_quiz_and_polls_api.py`, `test_phase1_features.py` |
-| FR-4.1 – FR-4.3 | UC-8 | `ai.py`, `AIServiceAgent` | `test_sessions_attendance_ai.py`, `test_phase1_features.py` |
-| FR-5.1 – FR-5.4 | UC-9 | `ai.py`, `AIServiceAgent` | `test_sessions_attendance_ai.py`, `test_phase1_features.py` |
+| FR-4.1 – FR-4.3 | UC-8 | `ai.py`, `AIServiceAgent`, `llm.py` | `test_sessions_attendance_ai.py`, `test_phase1_features.py`, `test_ai_provider.py`, `test_llm_review.py` |
+| FR-5.1 – FR-5.4 | UC-9 | `ai.py`, `AIServiceAgent` | `test_sessions_attendance_ai.py`, `test_phase1_features.py`, `test_llm_review.py` |
+| FR-5.2a | UC-9 | `code_similarity.py`, `AIServiceAgent.review_homework` | `test_upload_validation.py` (renamed near-copy pair, distinct repos, tiers), `test_phase1_features.py` |
+| FR-5.5 | UC-9 | `llm_json.py`, `AIServiceAgent._evaluate_single_repo` | `test_llm_review.py` |
 | FR-6.1 | UC-10 | `courses.py` | `test_phase1_features.py` |
+| NFR-5 (AI resilience) | UC-8, UC-9 | `llm.call_with_backoff`, `QuotaExhaustedError` | `test_llm_review.py` |
+| NFR-6 (Secrets & TLS) | all | `config.py` (`.env` AI names only), `tls.py` | `test_ai_provider.py`, `test_llm_review.py`, `test_test_env_hooks.py` |
+| NFR-7 (Upload validation, no fabricated counts) | UC-1, UC-4, UC-8, UC-10 | `uploads.py`, `VisionTracker`, all upload routers | `test_upload_validation.py` |
+| Branding (Loomed) | all | `main.py`, `static/` | `test_branding.py` |

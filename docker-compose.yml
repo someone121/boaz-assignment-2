@@ -16,10 +16,16 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - SECRET_KEY=${SECRET_KEY:-supersecret_kiss_key}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
-      # Default lecturer seeded on startup and assigned to the 3 default courses.
-      - DEFAULT_LECTURER_ID=111111111
-      - DEFAULT_LECTURER_NAME=Default Lecturer
-      - DEFAULT_LECTURER_PASSWORD=admin123
+      - DEMO_MODE=${DEMO_MODE:-false}
+      - VIDEO_SAMPLE_INTERVAL_SECONDS=${VIDEO_SAMPLE_INTERVAL_SECONDS:-5}
+      - MAX_IMAGE_UPLOAD_MB=${MAX_IMAGE_UPLOAD_MB:-20}
+      - MAX_MEDIA_UPLOAD_MB=${MAX_MEDIA_UPLOAD_MB:-1024}
+      - MAX_DOCUMENT_UPLOAD_MB=${MAX_DOCUMENT_UPLOAD_MB:-10}
+      # Default lecturer, created on the FIRST start only and given the 3 default courses.
+      # Set DEFAULT_LECTURER_PASSWORD (and SECRET_KEY) in .env before the first start; see DEMO.md.
+      - DEFAULT_LECTURER_ID=${DEFAULT_LECTURER_ID:-111111111}
+      - DEFAULT_LECTURER_NAME=${DEFAULT_LECTURER_NAME:-Default Lecturer}
+      - DEFAULT_LECTURER_PASSWORD=${DEFAULT_LECTURER_PASSWORD:-admin123}
     volumes:
       - ./app:/app/app
       - ./static:/app/static

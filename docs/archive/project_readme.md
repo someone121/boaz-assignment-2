@@ -1,10 +1,12 @@
 # Loomed - Modern Teaching & Classroom Analytics Platform
 
+> **Historical — superseded by the docs in [/docs](..).** Written before implementation; kept for the record. It does not describe the current design (for example, it predates the Gemini AI provider). See [README](../../README.md) and the documents in [docs/](..).
+
 **Course:** Introduction to Software Engineering (OOP / OOD) - Ex2  
 **Institution:** Ariel University  
 **Authors:**
-- Ron Perelman (ID: 212418735)
-- Shlomo Tousieh Cohen (ID: 331294710)
+- Ron Perelman
+- Shlomo Tousieh Cohen
 - **Repository:** [https://github.com/someone121/boaz-assignment-1](https://github.com/someone121/boaz-assignment-1)
 
 ---

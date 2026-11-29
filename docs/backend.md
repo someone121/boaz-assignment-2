@@ -56,6 +56,7 @@ All settings live in [app/config.py](../app/config.py) and are read **once, at i
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini key. Calls go through the `openai` SDK and Gemini's OpenAI-compatibility endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`). Audio is transcribed by sending 5-minute WAV chunks as `input_audio`. |
 | `AI_MODEL` | *(provider default)* | Chat model. Defaults: `gemini-3.5-flash-lite` (Gemini; answers in seconds), `gpt-4o-mini` (OpenAI). Optional: `gemini-3.8-flash`, higher quality but slower (minutes per call in our tests) with a tighter free-tier daily quota. See [tools-report.md §3](tools-report.md). |
 | `OPENAI_API_KEY` | *(empty)* | Optional alternative provider. With `AI_PROVIDER=openai`, audio uses the Whisper API (`whisper-1`). |
+| `PUBLIC_BASE_URL` | *(empty)* | Base URL put into QR codes (e.g. `http://192.168.1.42:8000` or a tunnel URL). Empty: the browser's own origin. Exposed to the frontend via `GET /api/config`. |
 | `DEMO_MODE` | `false` | When `true`, empty session reports return preview demo numbers (`is_mock_data: true`). |
 | `VIDEO_SAMPLE_INTERVAL_SECONDS` | `5` | OpenCV frame sampling interval for uploaded attendance videos. |
 | `MAX_IMAGE_UPLOAD_MB` / `MAX_MEDIA_UPLOAD_MB` / `MAX_DOCUMENT_UPLOAD_MB` | `20` / `1024` / `10` | Upload size limits for photos, audio/video recordings, and .xlsx/.csv/.vtt/.srt/.txt/.md files. Larger uploads get 400. |
@@ -311,7 +312,7 @@ python -m pytest -q
 
 - a fresh temporary SQLite database, shared by request handlers **and** startup seeding;
 - temporary `uploads/` and `reports/` folders;
-- the mock tracker and no OpenAI key.
+- the mock tracker (with `ALLOW_MOCK_DETECTOR` on) and no AI provider key, so AI calls never leave the machine.
 
 Your real `data/smartclass.db` is never touched.
 
