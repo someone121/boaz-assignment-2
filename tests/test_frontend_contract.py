@@ -29,7 +29,9 @@ def test_page_routes_serve_the_right_html(client, path, filename):
     res = client.get(path)
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/html")
-    assert res.text == (STATIC_DIR / filename).read_text(encoding="utf-8")
+    # Bytes, not text: read_text() turns CRLF into LF, so a Windows checkout (core.autocrlf=true) would
+    # fail a text comparison even though the server sends the file exactly as it is on disk.
+    assert res.content == (STATIC_DIR / filename).read_bytes()
 
 
 def test_every_local_script_in_html_exists(client):
