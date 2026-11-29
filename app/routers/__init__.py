@@ -1,1 +1,1 @@
-"""FastAPI router modules for SmartClass AI."""
+"""FastAPI router modules for Loomed."""

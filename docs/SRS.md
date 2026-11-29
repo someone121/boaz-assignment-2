@@ -1,6 +1,6 @@
 # Software Requirements Specification (SRS — IEEE 830 Style)
 
-**Project:** SmartClass AI  
+**Project:** Loomed  
 **Version:** 2.0  
 
 ---
@@ -8,10 +8,10 @@
 ## 1. Introduction
 
 ### 1.1 Purpose
-This SRS defines the functional, non-functional, interface, and traceability requirements for **SmartClass AI**, a web-based classroom management and active-learning tool.
+This SRS defines the functional, non-functional, interface, and traceability requirements for **Loomed**, a web-based classroom management and active-learning tool.
 
 ### 1.2 Scope
-SmartClass AI operates as a single-process FastAPI server with an embedded SQLite database and a zero-build mobile/desktop web frontend. It covers automated attendance (F1), real-time/offline forum & suggestions (F2), instant polls (F3), lecture video/transcript summarization (F4), and comparative homework code review (F5).
+Loomed operates as a single-process FastAPI server with an embedded SQLite database and a zero-build mobile/desktop web frontend. It covers automated attendance (F1), real-time/offline forum & suggestions (F2), instant polls (F3), lecture video/transcript summarization (F4), and comparative homework code review (F5).
 
 ---
 
@@ -53,12 +53,13 @@ SmartClass AI operates as a single-process FastAPI server with an embedded SQLit
 
 ### F4: Lecture Video & Transcript Summarizer
 - **FR-4.1:** `POST /api/ai/summarize-lecture` shall parse `.vtt`, `.srt`, `.txt`, and `.md` files with timestamps preserved.
-- **FR-4.2:** For `.mp4`/`.m4a`/`.mp3`/`.wav`, the system shall extract audio via `ffmpeg` and transcribe via OpenAI Whisper API or local `faster-whisper`, or explicitly report `transcription_available: false` (`Transcription Unavailable`) when neither is available.
+- **FR-4.2:** For `.mp4`/`.m4a`/`.mp3`/`.wav`, the system shall extract audio via `ffmpeg` and transcribe with the configured AI provider (Gemini audio input by default, or the OpenAI Whisper API) or local `faster-whisper`, or explicitly report `transcription_available: false` (`Transcription Unavailable`) when neither is available.
 - **FR-4.3:** Long transcripts shall be chunked and summarized into Main Concepts & Topics, Key Definitions, Timeline with Timestamps, Open Questions, and Suggested Review Exercises, and published to the course forum when `course_id` is linked.
 
 ### F5: Homework Comparative Review
 - **FR-5.1:** `POST /api/ai/review-homework` shall shallow-clone valid GitHub URLs (`git clone --depth 1`) into a temp directory and inspect README, file tree, LOC, and test files.
 - **FR-5.2:** Each repo shall be scored against a 5-criterion rubric (`correctness`, `design_oop`, `code_quality`, `tests`, `documentation`) via LLM or deterministic `[Non-LLM Static Analysis]`.
+- **FR-5.5:** LLM review output shall be parsed leniently (code fences and surrounding text removed) and validated, with scores clamped to 0-20. After one failed retry, the review shall keep the static result, be marked `llm_parse_error` visibly in the UI, and log the raw reply (truncated). Successful LLM reviews and summaries shall show the `provider / model` that produced them.
 - **FR-5.3:** Within a batch, the system shall compute pairwise TF-IDF cosine similarity, flag high similarity (`>= 0.85`), compute cohort percentiles, and generate comparative notes without leaking peer code.
 - **FR-5.4:** Students shall submit their own repo URL and view their own reviews (`GET /api/ai/reviews?student_id=...`).
 
@@ -72,6 +73,8 @@ SmartClass AI operates as a single-process FastAPI server with an embedded SQLit
 - **NFR-1 (Usability / KISS):** Zero build step, zero native app install; students reach QR check-in or quiz forms in ≤ 2 taps.
 - **NFR-2 (Performance & Concurrency):** SQLite WAL + `busy_timeout=5000` supports 20+ concurrent quiz submissions without lock failures; single photo/frame processing completes in < 1 s on CPU.
 - **NFR-3 (Availability for Demo):** Offline fallbacks exist for AI summaries (`.vtt`/`.srt`/static), homework analysis (`[Non-LLM Static Analysis]`), forum posting (`localStorage` queue), and photo/video attendance.
+- **NFR-5 (AI Provider Resilience):** AI calls shall retry with exponential backoff on HTTP 429/503 (at most 4 attempts), and homework reviews shall run sequentially.
+- **NFR-6 (Secrets & TLS):** AI keys shall be read only from the environment or `.env` (gitignored), never hard-coded or logged. Outbound TLS (AI client, `git`, `pip`) shall trust an optional extra CA (`certs/extra-ca.crt`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`) in addition to the default roots, and never disable verification.
 - **NFR-4 (Privacy & Security Limits):** No biometric face embeddings or national ID numbers are required. Because this is a classroom demo, auth state lives in `localStorage` without signed session cookies; server-side role checks enforce course forum access and course reassignment (`backend.md §5`).
 
 ---
@@ -79,7 +82,7 @@ SmartClass AI operates as a single-process FastAPI server with an embedded SQLit
 ## 5. External Interfaces
 
 - **REST + WebSocket:** FastAPI HTTP/JSON + `multipart/form-data` uploads + `ws(s)://<host>/ws/{session_id}`.
-- **External Services (Optional):** OpenAI API (`gpt-4o-mini`, `whisper-1`), `git` CLI to `github.com`, `ffmpeg` CLI.
+- **External Services (Optional):** Google Gemini API (default `gemini-3.5-flash-lite`, optional `gemini-3.8-flash`, via the OpenAI-compatibility endpoint) or OpenAI API (`gpt-4o-mini`, `whisper-1`), `git` CLI to `github.com`, `ffmpeg` CLI.
 
 ---
 

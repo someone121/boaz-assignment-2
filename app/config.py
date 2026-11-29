@@ -1,4 +1,4 @@
-"""Application configuration and directory paths for SmartClass AI."""
+"""Application configuration and directory paths for Loomed."""
 
 import os
 from pathlib import Path
@@ -9,15 +9,54 @@ UPLOADS_DIR = BASE_DIR / "uploads"
 REPORTS_DIR = BASE_DIR / "reports"
 STATIC_DIR = BASE_DIR / "static"
 
+# AI settings come only from the environment or the project's .env (gitignored).
+# Only these names are read from .env, so no other setting changes behaviour.
+AI_ENV_NAMES = ("AI_PROVIDER", "AI_MODEL", "GEMINI_API_KEY", "OPENAI_API_KEY")
+AI_PROVIDERS = ("gemini", "openai")
+# Flash-Lite answers in seconds and has its own, roomier free-tier quota; "gemini-3.8-flash" is an
+# optional higher-quality model that is slower and has a tighter daily quota (docs/tools-report.md §3).
+DEFAULT_AI_MODELS = {"gemini": "gemini-3.5-flash-lite", "openai": "gpt-4o-mini"}
+
+
+def _read_dotenv(path: Path, names: tuple[str, ...]) -> dict[str, str]:
+    """Read selected KEY=VALUE lines from a .env file (no shell expansion)."""
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        name, sep, value = line.partition("=")
+        name = name.strip()
+        if sep and name in names:
+            values[name] = value.strip().strip("'\"")
+    return values
+
+
+_DOTENV_AI = _read_dotenv(BASE_DIR / ".env", AI_ENV_NAMES)
+
+
+def _ai_env(name: str) -> str:
+    """Environment variable first, then .env, else empty."""
+    return (os.environ.get(name) or _DOTENV_AI.get(name) or "").strip()
+
 
 class Settings:
     """KISS runtime settings loaded from environment variables."""
 
-    APP_NAME: str = "SmartClass AI"
+    APP_NAME: str = "Loomed"
     APP_VERSION: str = "1.0.0"
     DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{(DATA_DIR / 'smartclass.db').as_posix()}")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "supersecret_kiss_key")
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    OPENAI_API_KEY: str = _ai_env("OPENAI_API_KEY")
+    GEMINI_API_KEY: str = _ai_env("GEMINI_API_KEY")
+    # gemini | openai. Empty: gemini when GEMINI_API_KEY is set, else openai when OPENAI_API_KEY is set.
+    AI_PROVIDER: str = _ai_env("AI_PROVIDER").lower()
+    # Empty: gemini-3.5-flash-lite for Gemini, gpt-4o-mini for OpenAI.
+    AI_MODEL: str = _ai_env("AI_MODEL")
     DEFAULT_LECTURER_ID: str = os.getenv("DEFAULT_LECTURER_ID", "111111111")
     DEFAULT_LECTURER_NAME: str = os.getenv("DEFAULT_LECTURER_NAME", "Default Lecturer")
     DEFAULT_LECTURER_PASSWORD: str = os.getenv("DEFAULT_LECTURER_PASSWORD", "admin123")
@@ -26,6 +65,24 @@ class Settings:
     DEMO_MODE: bool = os.getenv("DEMO_MODE", "").lower() in {"1", "true", "yes"}
     VIDEO_SAMPLE_INTERVAL_SECONDS: int = int(os.getenv("VIDEO_SAMPLE_INTERVAL_SECONDS", "5"))
     PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+
+    def ai_provider(self) -> str:
+        """The active AI provider ("gemini" / "openai"), or "" when no usable key is configured."""
+        keys = {"gemini": self.GEMINI_API_KEY, "openai": self.OPENAI_API_KEY}
+        chosen = (self.AI_PROVIDER or "").strip().lower()
+        if chosen:
+            # An explicit choice without its key means "no AI", never a silent switch of provider.
+            return chosen if chosen in AI_PROVIDERS and keys[chosen] else ""
+        if self.GEMINI_API_KEY:
+            return "gemini"
+        if self.OPENAI_API_KEY:
+            return "openai"
+        return ""
+
+    def ai_model(self) -> str:
+        """AI_MODEL, or the default model of the active provider."""
+        provider = self.ai_provider()
+        return self.AI_MODEL or DEFAULT_AI_MODELS.get(provider, "")
 
     @staticmethod
     def ensure_directories() -> None:

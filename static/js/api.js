@@ -1,11 +1,15 @@
 /**
- * Axios API wrapper and interceptors for SmartClass AI.
+ * Axios API wrapper and interceptors for Loomed.
  */
 
 const apiClient = axios.create({
   baseURL: "",
   timeout: 60000,
 });
+
+// LLM calls are slow: about 1.5 min for a summary and about 2 min per repository
+// (reviews run one after another), so AI endpoints get a much longer timeout.
+const AI_TIMEOUT_MS = 30 * 60 * 1000;
 
 // Normalize expired-token errors (403 / 410) for consistent UI messaging.
 apiClient.interceptors.response.use(
@@ -215,7 +219,7 @@ export const api = {
     if (courseName) formData.append("course_name", courseName);
     if (courseId) formData.append("course_id", courseId);
     return apiClient
-      .post("/api/ai/summarize-lecture", formData, { onUploadProgress })
+      .post("/api/ai/summarize-lecture", formData, { onUploadProgress, timeout: AI_TIMEOUT_MS })
       .then((r) => r.data);
   },
   listSummaries() {
@@ -227,7 +231,7 @@ export const api = {
         session_id: sessionId,
         student_id: studentId,
         repo_urls: repoUrls,
-      })
+      }, { timeout: AI_TIMEOUT_MS })
       .then((r) => r.data);
   },
   listHomeworkReviews(studentId = null) {

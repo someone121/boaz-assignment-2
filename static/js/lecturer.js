@@ -175,6 +175,8 @@ function setupWebSocket() {
   state.ws.on("SUMMARY_READY", (data) => {
     document.getElementById("summary-spinner").classList.add("hidden");
     document.getElementById("summary-output").innerHTML = renderSafeMarkdown(data.markdown_summary || "");
+    // The tab that uploaded the file already shows a toast from the HTTP response.
+    if (state.summaryUploadInFlight) return;
     if (data.transcription_available === false) {
       showToast("Transcription unavailable in this environment (see summary panel).", "warning");
     } else {
@@ -470,32 +472,59 @@ function setupAIStudio() {
     const percentLabel = document.getElementById("upload-percent");
     const spinner = document.getElementById("summary-spinner");
 
+    const statusLabel = document.getElementById("upload-status-label");
+    // Once the file is uploaded, the wait is the AI itself, so say that instead of "Uploading".
+    const showSummarizing = () => {
+      statusLabel.textContent = "Summarizing with AI…";
+      percentLabel.textContent = "";
+      progressBar.style.width = "100%";
+      progressBar.classList.add("animate-pulse");
+    };
+    const summaryOutput = document.getElementById("summary-output");
+    summaryOutput.classList.add("hidden"); // the spinner above says what is happening; no "nothing yet" box meanwhile
     progressWrap.classList.remove("hidden");
     spinner.classList.remove("hidden");
+    statusLabel.textContent = "Uploading recording...";
+    percentLabel.textContent = "0%";
+    progressBar.style.width = "0%";
+    progressBar.classList.remove("animate-pulse");
+    // Transcripts are small: they upload at once, so go straight to the summarizing state.
+    if (file.size < 512 * 1024) showSummarizing();
+    state.summaryUploadInFlight = true;
     try {
       const courseName =
         document.getElementById("session-select").selectedOptions[0]?.textContent || "Course Forum";
       const res = await api.summarizeLecture(file, state.sessionId, courseName, (evt) => {
         if (evt.total) {
           const pct = Math.round((evt.loaded / evt.total) * 100);
+          if (pct >= 100) return showSummarizing();
           progressBar.style.width = `${pct}%`;
           percentLabel.textContent = `${pct}%`;
         }
       });
       spinner.classList.add("hidden");
-      document.getElementById("summary-output").innerHTML = renderSafeMarkdown(res.markdown_summary);
+      summaryOutput.innerHTML = renderSafeMarkdown(res.markdown_summary);
       lectureInput.value = "";
       lectureLabel.textContent = "Supports .mp4, .m4a, .mp3, .wav, .vtt, .srt, .txt, .md";
       if (res.transcription_available === false) {
         showToast("Transcription unavailable (no Whisper/API key configured).", "warning");
+      } else if (res.summary_mode === "llm_error") {
+        showToast("AI summary failed; the offline summary was posted (see summary panel).", "warning", "/forum", "View Forum");
       } else {
         showToast("Lecture summarized & posted to Class Forum!", "success", "/forum", "View Forum");
       }
     } catch (err) {
       spinner.classList.add("hidden");
       showToast(err.friendlyMessage || "Summary failed", "error");
+    } finally {
+      state.summaryUploadInFlight = false;
+      summaryOutput.classList.remove("hidden");
+      progressWrap.classList.add("hidden");
+      progressBar.classList.remove("animate-pulse");
     }
   });
+
+  document.getElementById("hw-show-stored")?.addEventListener("click", showStoredHomeworkReviews);
 
   document.getElementById("hw-review-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -508,68 +537,118 @@ function setupAIStudio() {
       showToast("Please paste at least one repository URL before submitting.", "warning");
       return;
     }
+    // LLM reviews run one repository at a time and can take minutes: show that work is in progress.
+    const submitBtn = e.submitter || e.target.querySelector("button[type=submit]");
+    const idleHtml = submitBtn ? submitBtn.innerHTML : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.classList.add("opacity-80", "cursor-wait");
+      submitBtn.innerHTML = `<span class="inline-block w-4 h-4 mr-2 align-[-2px] rounded-full border-2 border-white/40 border-t-white animate-spin"></span>Reviewing ${urls.length} repositor${urls.length === 1 ? "y" : "ies"}…`;
+    }
+    const resultsBox = document.getElementById("hw-review-results");
+    const resultsIdleHtml = resultsBox.innerHTML;
+    resultsBox.innerHTML = `
+      <div class="flex items-center gap-3 p-4 rounded-2xl bg-[#fff8f0] border border-[#8c5a3c]/15 text-sm text-[#4b2e2b]/80">
+        <span class="inline-block w-4 h-4 rounded-full border-2 border-[#c08552]/30 border-t-[#c08552] animate-spin shrink-0"></span>
+        Cloning each repository and scoring it on the 5-criterion rubric, one at a time…
+      </div>`;
     try {
       const res = await api.reviewHomework(urls, state.sessionId);
-      const callout = document.getElementById("hw-comparative-callout");
-      const firstComparative = res.reviews[0]?.comparative_notes;
-      if (firstComparative) {
-        callout.textContent = firstComparative;
-        callout.classList.remove("hidden");
-      }
-
-      const container = document.getElementById("hw-review-results");
-      container.innerHTML = `
-        <table class="w-full text-left text-xs">
-          <thead class="bg-[#fff8f0] border-b border-[#8c5a3c]/20 text-[#8c5a3c] uppercase">
-            <tr>
-              <th class="py-3 px-3.5">Submission</th>
-              <th class="py-3 px-3.5">Score &amp; Rank</th>
-              <th class="py-3 px-3.5">Similarity</th>
-              <th class="py-3 px-3.5">Rubric &amp; Feedback</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[#8c5a3c]/10">
-            ${res.reviews
-              .map((r) => {
-                const sim = r.similarity || {};
-                const maxSim = typeof sim.max_similarity === "number" ? sim.max_similarity : 0;
-                const flagged = Boolean(sim.flagged);
-                const rubricHtml = Object.entries(r.rubric || {})
-                  .map(
-                    ([k, v]) =>
-                      `<span class="inline-block mr-1.5 mb-1 px-2 py-0.5 rounded bg-[#fff8f0] border border-[#8c5a3c]/20 font-mono text-[10px]">${escapeHtml(k)}: ${escapeHtml(String(v?.score ?? "-"))}/20</span>`
-                  )
-                  .join("");
-                return `
-              <tr class="hover:bg-[#fff8f0]/60">
-                <td class="py-3 px-3.5 align-top">
-                  <div class="font-bold text-[#4b2e2b]">${escapeHtml(r.submission_label)}</div>
-                  <div class="font-mono text-[11px] text-[#8c5a3c] truncate max-w-[130px]">${escapeHtml(r.repo_url)}</div>
-                  <div class="text-[10px] text-[#8c5a3c] mt-0.5">${escapeHtml(r.analysis_mode || "")}</div>
-                </td>
-                <td class="py-3 px-3.5 align-top whitespace-nowrap">
-                  <span class="px-2.5 py-0.5 rounded-full font-bold bg-[#c08552]/20 text-[#4b2e2b]">${r.score}/100</span>
-                  <div class="text-[11px] text-[#8c5a3c] mt-1">${sim.percentile ?? 100}th pct</div>
-                </td>
-                <td class="py-3 px-3.5 align-top whitespace-nowrap">
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                    flagged ? "bg-rose-100 text-rose-800" : "bg-[#fff8f0] text-[#8c5a3c]"
-                  }">${(maxSim * 100).toFixed(0)}%${flagged ? " ⚠" : ""}</span>
-                </td>
-                <td class="py-3 px-3.5 text-[#4b2e2b]/90 leading-relaxed">
-                  <div class="mb-1">${rubricHtml}</div>
-                  <div>${escapeHtml(r.ood_feedback)}</div>
-                </td>
-              </tr>`;
-              })
-              .join("")}
-          </tbody>
-        </table>`;
+      renderHomeworkReviews(res.reviews);
       showToast(`Evaluated ${res.count} submission(s).`, "success");
     } catch (err) {
+      resultsBox.innerHTML = resultsIdleHtml;
       showToast(err.friendlyMessage || "Homework review failed", "error");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove("opacity-80", "cursor-wait");
+        submitBtn.innerHTML = idleHtml;
+      }
     }
   });
+}
+
+function renderHomeworkReviews(reviews) {
+  const callout = document.getElementById("hw-comparative-callout");
+  const firstComparative = reviews[0]?.comparative_notes;
+  if (firstComparative) {
+    callout.textContent = firstComparative;
+    callout.classList.remove("hidden");
+  }
+
+  const container = document.getElementById("hw-review-results");
+  container.innerHTML = `
+    <table class="w-full text-left text-xs">
+      <thead class="bg-[#fff8f0] border-b border-[#8c5a3c]/20 text-[#8c5a3c] uppercase">
+        <tr>
+          <th class="py-3 px-3.5">Submission</th>
+          <th class="py-3 px-3.5">Score &amp; Rank</th>
+          <th class="py-3 px-3.5">Similarity</th>
+          <th class="py-3 px-3.5">Rubric &amp; Feedback</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-[#8c5a3c]/10">
+        ${reviews
+          .map((r) => {
+            const sim = r.similarity || {};
+            const maxSim = typeof sim.max_similarity === "number" ? sim.max_similarity : 0;
+            const flagged = Boolean(sim.flagged);
+            const rubricHtml = Object.entries(r.rubric || {})
+              .map(
+                ([k, v]) =>
+                  `<span class="inline-block mr-1.5 mb-1 px-2 py-0.5 rounded bg-[#fff8f0] border border-[#8c5a3c]/20 font-mono text-[10px]">${escapeHtml(k)}: ${escapeHtml(String(v?.score ?? "-"))}/20</span>`
+              )
+              .join("");
+            return `
+          <tr class="hover:bg-[#fff8f0]/60">
+            <td class="py-3 px-3.5 align-top">
+              <div class="font-bold text-[#4b2e2b]">${escapeHtml(r.submission_label)}</div>
+              <div class="font-mono text-[11px] text-[#8c5a3c] truncate max-w-[130px]">${escapeHtml(r.repo_url)}</div>
+              ${
+                ["llm_parse_error", "llm_error"].includes(r.analysis_mode)
+                  ? `<div class="mt-1 inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-semibold" title="The LLM reply could not be used; static analysis is shown">⚠ ${escapeHtml(r.analysis_label || r.analysis_mode)}</div>`
+                  : `<div class="text-[10px] text-[#8c5a3c] mt-0.5">${escapeHtml(r.analysis_label || r.analysis_mode || "")}</div>`
+              }
+            </td>
+            <td class="py-3 px-3.5 align-top whitespace-nowrap">
+              <span class="px-2.5 py-0.5 rounded-full font-bold bg-[#c08552]/20 text-[#4b2e2b]">${r.score}/100</span>
+              <div class="text-[11px] text-[#8c5a3c] mt-1">${sim.percentile ?? 100}th pct</div>
+            </td>
+            <td class="py-3 px-3.5 align-top whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                flagged ? "bg-rose-100 text-rose-800" : "bg-[#fff8f0] text-[#8c5a3c]"
+              }">${(maxSim * 100).toFixed(0)}%${flagged ? " ⚠" : ""}</span>
+            </td>
+            <td class="py-3 px-3.5 text-[#4b2e2b]/90 leading-relaxed">
+              <div class="mb-1">${rubricHtml}</div>
+              <div>${escapeHtml(r.ood_feedback)}</div>
+            </td>
+          </tr>`;
+          })
+          .join("")}
+      </tbody>
+    </table>`;
+}
+
+// Reviews made earlier (e.g. pre-generated before class): the newest batch, one row per repository.
+async function showStoredHomeworkReviews() {
+  try {
+    const all = await api.listHomeworkReviews();
+    if (!all.length) {
+      showToast("No stored homework reviews yet.", "info");
+      return;
+    }
+    const latest = new Map();
+    for (const r of [...all].sort((a, b) => a.created_at.localeCompare(b.created_at))) latest.set(r.repo_url, r);
+    const rows = [...latest.values()];
+    const newest = Math.max(...rows.map((r) => Date.parse(r.created_at)));
+    const batch = rows.filter((r) => newest - Date.parse(r.created_at) <= 5 * 60 * 1000);
+    renderHomeworkReviews(batch);
+    showToast(`Showing ${batch.length} stored review(s).`, "success");
+  } catch (err) {
+    showToast(err.friendlyMessage || "Could not load stored reviews", "error");
+  }
 }
 
 async function refreshAttendanceTable() {

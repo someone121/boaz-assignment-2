@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SmartClass AI — Lecturer Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/loomed-mark.svg" />
+  <title>Loomed — Lecturer Dashboard</title>
   <script>
     (function () {
       try {
@@ -49,20 +50,18 @@
 
   <!-- Fixed Warm Glassmorphic Navbar -->
   <header class="sticky top-0 z-40 backdrop-blur-md bg-[#fff8f0]/90 border-b border-[#8c5a3c]/15">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#c08552] to-[#8c5a3c] flex items-center justify-center text-[#fff8f0] font-bold shadow-sm">
-          SC
-        </div>
+        <img src="/static/img/loomed-mark.svg" alt="Loomed" class="w-10 h-10 rounded-2xl shadow-sm" />
         <div>
           <div class="flex items-center gap-2">
-            <span class="font-bold text-[#4b2e2b] tracking-tight">SmartClass AI</span>
+            <span class="font-extrabold text-[#4b2e2b] tracking-tight">Loomed</span>
             <span id="ws-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-[#8c5a3c]/20 text-[#8c5a3c]">
               <span class="w-1.5 h-1.5 rounded-full bg-[#c08552] animate-pulse"></span>
               Connecting
             </span>
           </div>
-          <p class="text-xs text-[#8c5a3c] hidden sm:block">Lecturer Control Center</p>
+          <p class="text-xs text-[#8c5a3c] hidden sm:block whitespace-nowrap">Lecturer Control Center</p>
         </div>
       </div>
 
@@ -72,28 +71,28 @@
           <option value="">Loading sessions...</option>
         </select>
         <input id="new-course-input" type="text" placeholder="Session name (e.g. I2SE)" class="hidden md:block text-sm bg-white border border-[#8c5a3c]/25 rounded-xl px-3 py-1.5 w-44 text-[#4b2e2b] placeholder:text-[#8c5a3c]/50 focus:outline-none focus:ring-2 focus:ring-[#c08552]" />
-        <button id="start-session-btn" class="bg-[#c08552] hover:bg-[#8c5a3c] text-white text-xs sm:text-sm font-semibold px-4 py-1.5 rounded-xl transition shadow-sm">
+        <button id="start-session-btn" class="whitespace-nowrap bg-[#c08552] hover:bg-[#8c5a3c] text-white text-xs sm:text-sm font-semibold px-4 py-1.5 rounded-xl transition shadow-sm">
           + Start Session
         </button>
-        <button id="header-view-report-btn" class="bg-white border border-[#8c5a3c]/30 hover:border-[#c08552] text-[#4b2e2b] text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-xl transition">
+        <button id="header-view-report-btn" class="whitespace-nowrap bg-white border border-[#8c5a3c]/30 hover:border-[#c08552] text-[#4b2e2b] text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-xl transition">
           View Report (צפה בדוח)
         </button>
       </div>
 
       <!-- Page Nav & Auth -->
       <nav class="flex items-center gap-2">
-        <a href="/forum" target="_blank" class="text-xs sm:text-sm font-semibold text-[#8c5a3c] hover:text-[#4b2e2b] px-3 py-1.5 rounded-xl hover:bg-white transition">
+        <a href="/forum" target="_blank" class="whitespace-nowrap text-xs sm:text-sm font-semibold text-[#8c5a3c] hover:text-[#4b2e2b] px-3 py-1.5 rounded-xl hover:bg-white transition">
           Class Forum
         </a>
-        <span id="lecturer-name-badge" class="hidden sm:inline-block text-xs font-semibold text-[#4b2e2b] bg-white border border-[#8c5a3c]/20 px-3 py-1.5 rounded-xl"></span>
-        <button id="lecturer-signout-btn" class="text-xs sm:text-sm font-semibold text-[#fff8f0] bg-[#4b2e2b] hover:bg-[#8c5a3c] px-3.5 py-1.5 rounded-xl transition">
+        <span id="lecturer-name-badge" class="hidden sm:inline-block whitespace-nowrap text-xs font-semibold text-[#4b2e2b] bg-white border border-[#8c5a3c]/20 px-3 py-1.5 rounded-xl"></span>
+        <button id="lecturer-signout-btn" class="whitespace-nowrap text-xs sm:text-sm font-semibold text-[#fff8f0] bg-[#4b2e2b] hover:bg-[#8c5a3c] px-3.5 py-1.5 rounded-xl transition">
           Sign Out
         </button>
       </nav>
     </div>
 
     <!-- Tab Bar -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-[#8c5a3c]/10 flex gap-2 overflow-x-auto">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-[#8c5a3c]/10 flex gap-2 overflow-x-auto">
       <button data-tab="quiz-polls" class="tab-btn active px-4 py-3 text-sm font-semibold border-b-2 border-[#c08552] text-[#c08552] whitespace-nowrap transition">
         1. Live Quiz &amp; Instant Polls
       </button>
@@ -111,7 +110,7 @@
   </header>
 
   <!-- Main Workspace -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7">
+  <main class="flex-1 max-w-screen-2xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7">
 
     <!-- TAB 1: LIVE QUIZ & INSTANT POLLS -->
     <section id="tab-quiz-polls" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-7">
@@ -293,6 +292,9 @@
           <textarea id="hw-repo-urls" rows="4" placeholder="Enter student repository URLs (one per line):&#10;https://github.com/student1/oop-ex2&#10;https://github.com/student2/oop-ex2" class="w-full rounded-2xl border border-[#8c5a3c]/25 bg-[#fff8f0]/40 px-4 py-3 text-sm font-mono text-[#4b2e2b] placeholder:text-[#8c5a3c]/50 focus:bg-white focus:ring-2 focus:ring-[#c08552] outline-none transition"></textarea>
           <button type="submit" class="w-full bg-[#c08552] hover:bg-[#8c5a3c] text-white font-semibold py-3 rounded-2xl transition shadow-md shadow-[#c08552]/20">
             Run Comparative OOD Evaluation
+          </button>
+          <button type="button" id="hw-show-stored" class="w-full text-xs font-semibold text-[#8c5a3c] hover:text-[#4b2e2b] underline underline-offset-2">
+            Show stored reviews
           </button>
         </form>
 

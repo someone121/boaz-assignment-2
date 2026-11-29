@@ -1,1 +1,1 @@
-"""Test suite package for SmartClass AI."""
+"""Test suite package for Loomed."""

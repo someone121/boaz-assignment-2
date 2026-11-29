@@ -4,6 +4,7 @@ import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.config import UPLOADS_DIR
@@ -14,6 +15,15 @@ from app.services.ai_service import ai_service
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/ai", tags=["AI"])
+
+
+def review_analysis_label(mode: str, ai_model: Optional[str]) -> str:
+    """What the UI shows: the model for LLM reviews, otherwise the (visible) fallback reason."""
+    if mode == "llm" and ai_model:
+        return ai_model
+    if mode in {"llm_parse_error", "llm_error"}:
+        return f"{mode} ({ai_model or 'LLM'}): static result"
+    return mode
 
 
 def _serialize_review(r: HomeworkReview) -> dict:
@@ -29,6 +39,8 @@ def _serialize_review(r: HomeworkReview) -> dict:
         "rubric": json.loads(r.rubric_json) if r.rubric_json else {},
         "similarity": json.loads(r.similarity_json) if r.similarity_json else {},
         "analysis_mode": r.analysis_mode,
+        "ai_model": r.ai_model,
+        "analysis_label": review_analysis_label(r.analysis_mode, r.ai_model),
         "created_at": r.created_at.isoformat(),
     }
 
@@ -47,7 +59,9 @@ async def summarize_lecture_recording(
     saved_path = UPLOADS_DIR / filename
     saved_path.write_bytes(await file.read())
 
-    summary, forum_post = ai_service.summarize_lecture(
+    # Off the event loop: an LLM summary can take a minute or more, and WebSockets must keep flowing.
+    summary, forum_post = await run_in_threadpool(
+        ai_service.summarize_lecture,
         db=db,
         filename=filename,
         file_path=saved_path,
@@ -65,6 +79,7 @@ async def summarize_lecture_recording(
             "markdown_summary": summary.markdown_summary,
             "transcription_available": getattr(summary, "_transcription_available", True),
             "source_mode": getattr(summary, "_source_mode", "text"),
+            "summary_mode": getattr(summary, "_summary_mode", "offline"),
         },
     )
 
@@ -106,6 +121,7 @@ async def summarize_lecture_recording(
         "markdown_summary": summary.markdown_summary,
         "transcription_available": getattr(summary, "_transcription_available", True),
         "source_mode": getattr(summary, "_source_mode", "text"),
+        "summary_mode": getattr(summary, "_summary_mode", "offline"),
     }
 
 

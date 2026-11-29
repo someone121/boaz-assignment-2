@@ -8,7 +8,7 @@
  */
 
 import { api } from "./api.js";
-import { escapeHtml, renderEmptyState, showToast } from "./ui.js";
+import { escapeHtml, renderEmptyState, renderSafeMarkdown, showToast } from "./ui.js";
 import { SmartClassSocket } from "./ws.js";
 
 const LAST_COURSE_KEY = "smartclass_forum_course";
@@ -43,6 +43,9 @@ function formatDate(iso) {
 function roleBadge(role) {
   if (role === "lecturer") {
     return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#4b2e2b] text-[#fff8f0]">Lecturer</span>`;
+  }
+  if (role === "ai") {
+    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#c08552]/20 text-[#4b2e2b]">AI Summary</span>`;
   }
   return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#fff8f0] border border-[#8c5a3c]/30 text-[#8c5a3c]">Student</span>`;
 }
@@ -99,7 +102,11 @@ function renderPost(post) {
         </div>
       </header>
 
-      <p class="text-sm text-[#4b2e2b]/90 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(post.content)}</p>
+      ${
+        post.author_role === "ai"
+          ? `<div class="text-sm leading-relaxed break-words space-y-1">${renderSafeMarkdown(post.content)}</div>`
+          : `<p class="text-sm text-[#4b2e2b]/90 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(post.content)}</p>`
+      }
 
       <div class="border-t border-[#8c5a3c]/10 pt-4 space-y-3">
         <p class="text-xs font-semibold text-[#8c5a3c]" data-role="reply-count">${replyCountLabel(comments.length)}</p>

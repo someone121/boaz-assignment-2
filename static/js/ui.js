@@ -106,25 +106,47 @@ export function validateUploadFile(file, allowedExtensions, label = "file") {
   return true;
 }
 
+const MD_STRONG = '<strong class="font-semibold text-[#4b2e2b]">$1</strong>';
+const MD_CODE =
+  '<code class="px-1.5 py-0.5 rounded-md bg-[#fff8f0] border border-[#8c5a3c]/20 font-mono text-xs text-[#8c5a3c]">$1</code>';
+
+function formatInlineMarkdown(text) {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, MD_STRONG)
+    .replace(/`([^`]+)`/g, MD_CODE)
+    .replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?![*\w])/g, "$1<em>$2</em>");
+}
+
+/**
+ * Small, safe Markdown subset for AI summaries and forum posts (input is HTML-escaped first).
+ * Headings (# to ######), "-", "*" and "+" bullets, numbered items, horizontal rules,
+ * **bold**, *italic* and `code`. Different models format differently (e.g. "## " and "* "),
+ * so all common forms are handled.
+ */
 export function renderSafeMarkdown(md) {
   const escaped = escapeHtml(md || "");
   return escaped
     .split("\n")
-    .map((line) => {
-      const formatted = line
-        .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-[#4b2e2b]">$1</strong>')
-        .replace(
-          /`([^`]+)`/g,
-          '<code class="px-1.5 py-0.5 rounded-md bg-[#fff8f0] border border-[#8c5a3c]/20 font-mono text-xs text-[#8c5a3c]">$1</code>'
-        );
-      if (formatted.startsWith("### ")) {
-        return `<h3 class="text-base font-bold text-[#4b2e2b] mt-3 mb-1">${formatted.slice(4)}</h3>`;
+    .map((raw) => {
+      const line = raw.trim();
+      if (!line) return `<div class="h-1"></div>`;
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) return `<hr class="my-3 border-[#8c5a3c]/15" />`;
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        const text = formatInlineMarkdown(heading[2].replace(/\s+#+$/, ""));
+        return heading[1].length <= 3
+          ? `<h3 class="text-base font-bold text-[#4b2e2b] mt-3 mb-1">${text}</h3>`
+          : `<h4 class="text-sm font-bold text-[#4b2e2b] mt-2 mb-1">${text}</h4>`;
       }
-      if (formatted.startsWith("- ")) {
-        return `<li class="ml-4 list-disc text-[#4b2e2b]/90">${formatted.slice(2)}</li>`;
+      const bullet = line.match(/^[-*+]\s+(.*)$/);
+      if (bullet) {
+        return `<li class="ml-4 list-disc text-[#4b2e2b]/90">${formatInlineMarkdown(bullet[1])}</li>`;
       }
-      if (!formatted.trim()) return `<div class="h-1"></div>`;
-      return `<p class="text-[#4b2e2b]/90">${formatted}</p>`;
+      const numbered = line.match(/^(\d{1,3})[.)]\s+(.*)$/);
+      if (numbered) {
+        return `<p class="pl-5 -indent-5 text-[#4b2e2b]/90">${numbered[1]}. ${formatInlineMarkdown(numbered[2])}</p>`;
+      }
+      return `<p class="text-[#4b2e2b]/90">${formatInlineMarkdown(line)}</p>`;
     })
     .join("");
 }

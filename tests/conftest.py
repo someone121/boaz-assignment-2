@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for SmartClass AI.
+"""Shared pytest fixtures for Loomed.
 
 Every test that uses ``client`` gets:
 * a fresh temporary SQLite database (same engine settings as production:
@@ -48,7 +48,11 @@ def session_factory(tmp_path, monkeypatch):
     monkeypatch.setattr(attendance_service, "REPORTS_DIR", reports)
 
     # Deterministic, offline behaviour.
+    # No AI provider, whatever the developer has in .env or the environment.
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "AI_PROVIDER", "")
+    monkeypatch.setattr(settings, "AI_MODEL", "")
     monkeypatch.setattr(settings, "DEMO_MODE", False)
     monkeypatch.setattr(attendance_manager.tracker, "_initialized", True)
     monkeypatch.setattr(attendance_manager.tracker, "_model", None)

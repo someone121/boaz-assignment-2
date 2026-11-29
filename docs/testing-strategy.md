@@ -32,7 +32,7 @@
 
 - **SQLite Isolation:** Each test receives a fresh temporary `test_smartclass.db` in `tmp_path` via `monkeypatch` on `database.engine` and `main.SessionLocal`.
 - **YOLO / OpenCV:** `attendance_manager.tracker._initialized = True` and `_model = None` so tests run in deterministic `mock_yolo_bytetrack` mode without downloading weights (individual video-sampling tests monkeypatch `detect_video_tracks`).
-- **OpenAI:** `settings.OPENAI_API_KEY = ""` forces deterministic offline fallback paths.
+- **AI provider:** `conftest.py` blanks `GEMINI_API_KEY`, `OPENAI_API_KEY`, `AI_PROVIDER` and `AI_MODEL`, so tests never call a real provider. `tests/test_ai_provider.py` covers provider selection and Gemini audio transcription with a fake client.
 - **GitHub Cloning:** `ai_service._fetch_repository_snapshot` is monkeypatched in `conftest.py` so tests never make network calls; `_inspect_directory` and `_compute_tfidf_similarity_matrix` are tested directly against `tmp_path` repositories.
 
 ---

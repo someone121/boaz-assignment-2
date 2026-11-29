@@ -1,8 +1,14 @@
-"""AI workflows service: VTT/SRT/Whisper lecture summarization and real GitHub OOD homework review."""
+"""AI workflows service: VTT/SRT/audio lecture summarization and real GitHub OOD homework review.
 
+The LLM provider (Gemini by default, or OpenAI) is chosen in app.services.llm.
+"""
+
+import base64
 from collections import Counter
 import json
+import logging
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -13,13 +19,37 @@ from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.models import Course, ForumPost, HomeworkReview, LectureSession, LectureSummary, utcnow
+from app.services.llm import LLM, call_with_backoff, chat, get_llm
+from app.services.llm_json import REVIEW_RESPONSE_FORMAT, RUBRIC_KEYS, parse_review
+from app.services.tls import git_env
+
+logger = logging.getLogger("loomed.ai")
 
 SUBTITLE_EXTENSIONS = {".vtt", ".srt"}
 TEXT_EXTENSIONS = {".txt", ".md"}
 MEDIA_EXTENSIONS = {".mp4", ".m4a", ".mp3", ".wav", ".webm", ".ogg"}
 CODE_EXTENSIONS = {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".cpp", ".c", ".cs", ".go", ".rs"}
+
+# Gemini transcription: audio is sent as base64 WAV chunks (16 kHz mono, about 9.6 MB per 5 minutes).
+GEMINI_AUDIO_CHUNK_SECONDS = 300
+GEMINI_TRANSCRIBE_PROMPT = (
+    "Transcribe this lecture audio verbatim, in the language that is spoken. "
+    "Write one line per sentence or short passage. Start every line with its start time "
+    "relative to the beginning of this audio clip, formatted [MM:SS]. "
+    "Output only the transcript lines, with no headings or commentary."
+)
+REVIEW_SYSTEM_PROMPT = (
+    "Evaluate this student repository against 5 rubric criteria, each scored 0-20: "
+    + ", ".join(RUBRIC_KEYS)
+    + ". Return ONLY a JSON object, no markdown, with exactly this shape: "
+    '{"criteria": {"correctness": {"score": <0-20>, "feedback": "<one sentence>"}, ... one entry per criterion}, '
+    '"overall_feedback": "<2-4 sentences on object-oriented design>"}'
+)
+REVIEW_RETRY_PROMPT = "Return only the JSON object."
+RAW_LOG_CHARS = 500
+# "[01:23] text", "01:23 - text", "[1:02:03] text"...
+TIMESTAMPED_LINE = re.compile(r"^\s*\[?(?:(\d{1,2}):)?(\d{1,3}):(\d{2})(?:[.,]\d+)?\]?\s*[-–:]?\s*(.*)$")
 
 
 class AIServiceAgent:
@@ -67,11 +97,98 @@ class AIServiceAgent:
             proc = subprocess.run(
                 [ffmpeg_bin, "-y", "-i", str(media_path), "-vn", "-ac", "1", "-ar", "16000", str(wav_path)],
                 capture_output=True,
-                timeout=90,
+                timeout=900,
             )
             return proc.returncode == 0 and wav_path.exists() and wav_path.stat().st_size > 0
         except Exception:
             return False
+
+    @staticmethod
+    def _split_wav(wav_path: Path, out_dir: Path, seconds: int) -> list[Path]:
+        """Split a WAV file into consecutive chunks of `seconds` (the last one may be shorter)."""
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            return [wav_path]
+        out_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            proc = subprocess.run(
+                [ffmpeg_bin, "-y", "-i", str(wav_path), "-f", "segment", "-segment_time", str(seconds),
+                 "-c", "copy", str(out_dir / "chunk_%04d.wav")],
+                capture_output=True,
+                timeout=300,
+            )
+        except Exception:
+            return [wav_path]
+        chunks = sorted(out_dir.glob("chunk_*.wav"))
+        return chunks if proc.returncode == 0 and chunks else [wav_path]
+
+    @staticmethod
+    def _format_timestamp(total_seconds: int) -> str:
+        minutes, seconds = divmod(max(0, int(total_seconds)), 60)
+        return f"[{minutes:02d}:{seconds:02d}]"
+
+    @classmethod
+    def _offset_transcript_lines(cls, text: str, offset_seconds: int) -> list[str]:
+        """Shift a chunk's [MM:SS] timestamps by the chunk's start time in the lecture."""
+        lines: list[str] = []
+        for raw in (text or "").splitlines():
+            line = raw.strip().strip("`")
+            if not line:
+                continue
+            match = TIMESTAMPED_LINE.match(line)
+            if match and match.group(4).strip():
+                hours, minutes, seconds, body = match.groups()
+                at = int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds)
+                lines.append(f"{cls._format_timestamp(offset_seconds + at)} {body.strip()}")
+            elif not match:
+                lines.append(f"{cls._format_timestamp(offset_seconds)} {line}")
+        return lines
+
+    def _transcribe_with_gemini(self, llm: LLM, wav_path: Path, work_dir: Path) -> Optional[str]:
+        """Send WAV chunks to Gemini (chat completions with input_audio) and join the timestamped lines."""
+        all_lines: list[str] = []
+        chunks = self._split_wav(wav_path, work_dir / "chunks", GEMINI_AUDIO_CHUNK_SECONDS)
+        for index, chunk in enumerate(chunks):
+            audio_b64 = base64.b64encode(chunk.read_bytes()).decode("ascii")
+            resp = chat(
+                llm,
+                what=f"transcription chunk {index + 1}/{len(chunks)}",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": GEMINI_TRANSCRIBE_PROMPT},
+                            {"type": "input_audio", "input_audio": {"data": audio_b64, "format": "wav"}},
+                        ],
+                    }
+                ],
+            )
+            content = resp.choices[0].message.content or ""
+            all_lines.extend(self._offset_transcript_lines(content, index * GEMINI_AUDIO_CHUNK_SECONDS))
+        return "\n".join(all_lines) if all_lines else None
+
+    @staticmethod
+    def _transcribe_with_whisper(llm: LLM, audio_path: Path) -> Optional[str]:
+        """OpenAI Whisper API transcription with segment timestamps."""
+        def transcribe():
+            with open(audio_path, "rb") as audio_file:
+                return llm.client.audio.transcriptions.create(
+                    model="whisper-1",
+                    file=audio_file,
+                    response_format="verbose_json",
+                )
+
+        resp = call_with_backoff(transcribe, what="Whisper transcription")
+        segments = getattr(resp, "segments", None)
+        if segments:
+            lines = []
+            for seg in segments:
+                start = int(getattr(seg, "start", 0) or 0)
+                mm, ss = divmod(start, 60)
+                lines.append(f"[{mm:02d}:{ss:02d}] {getattr(seg, 'text', '').strip()}")
+            return "\n".join(lines)
+        text = (getattr(resp, "text", "") or "").strip()
+        return text or None
 
     def extract_transcript(self, filename: str, file_path: Path) -> tuple[str, bool, str]:
         """Extract transcript text and return (transcript, transcription_available, source_mode)."""
@@ -84,37 +201,30 @@ class AIServiceAgent:
             parsed = self.parse_subtitle_transcript(raw)
             return parsed or raw, True, suffix.lstrip(".")
 
-        # Audio / Video pipeline: ffmpeg -> OpenAI Whisper API -> local faster-whisper.
+        # Audio / Video pipeline: ffmpeg -> Gemini audio or OpenAI Whisper -> local faster-whisper.
+        llm = get_llm()
         with tempfile.TemporaryDirectory() as tmp_dir:
             audio_target = file_path
             wav_path = Path(tmp_dir) / "audio.wav"
-            if suffix in MEDIA_EXTENSIONS and self._extract_audio_with_ffmpeg(file_path, wav_path):
+            has_wav = suffix in MEDIA_EXTENSIONS and self._extract_audio_with_ffmpeg(file_path, wav_path)
+            if has_wav:
                 audio_target = wav_path
 
-            if settings.OPENAI_API_KEY:
+            if llm is not None and llm.provider == "gemini" and has_wav:
                 try:
-                    from openai import OpenAI
+                    text = self._transcribe_with_gemini(llm, wav_path, Path(tmp_dir))
+                    if text:
+                        return text, True, "gemini_audio"
+                except Exception as exc:
+                    logger.warning("Gemini transcription failed for %s: %s", filename, _describe_error(exc))
 
-                    client = OpenAI(api_key=settings.OPENAI_API_KEY)
-                    with open(audio_target, "rb") as audio_file:
-                        resp = client.audio.transcriptions.create(
-                            model="whisper-1",
-                            file=audio_file,
-                            response_format="verbose_json",
-                        )
-                    segments = getattr(resp, "segments", None)
-                    if segments:
-                        lines = []
-                        for seg in segments:
-                            start = int(getattr(seg, "start", 0) or 0)
-                            mm, ss = divmod(start, 60)
-                            lines.append(f"[{mm:02d}:{ss:02d}] {getattr(seg, 'text', '').strip()}")
-                        return "\n".join(lines), True, "openai_whisper"
-                    text = getattr(resp, "text", "") or ""
-                    if text.strip():
-                        return text.strip(), True, "openai_whisper"
-                except Exception:
-                    pass
+            if llm is not None and llm.provider == "openai":
+                try:
+                    text = self._transcribe_with_whisper(llm, audio_target)
+                    if text:
+                        return text, True, "openai_whisper"
+                except Exception as exc:
+                    logger.warning("Whisper transcription failed for %s: %s", filename, _describe_error(exc))
 
             try:
                 from faster_whisper import WhisperModel
@@ -132,8 +242,8 @@ class AIServiceAgent:
                 pass
 
         return (
-            f"Transcription unavailable for '{filename}': neither OPENAI_API_KEY nor local "
-            "faster-whisper is available/configured in this environment.",
+            f"Transcription unavailable for '{filename}': no AI provider (GEMINI_API_KEY or "
+            "OPENAI_API_KEY) and no local faster-whisper is available in this environment.",
             False,
             "unavailable",
         )
@@ -160,29 +270,33 @@ class AIServiceAgent:
 
     def _generate_summary_markdown(
         self, filename: str, transcript: str, transcription_available: bool
-    ) -> str:
-        """Chunk long transcripts and produce a structured Markdown lecture summary."""
+    ) -> tuple[str, str]:
+        """Chunk long transcripts and produce a structured Markdown lecture summary.
+
+        Returns (markdown, summary_mode): "<provider> / <model>" when an LLM wrote it,
+        "offline" without an AI provider, or "llm_error" when the LLM call failed.
+        """
         if not transcription_available:
             return (
                 f"### AI Lecture Summary: `{filename}`\n\n"
                 "**Status: Transcription Unavailable**\n"
                 f"- {transcript}\n"
-                "- Tip: Upload a Zoom/Meet `.vtt` / `.srt` / `.txt` transcript, or configure `OPENAI_API_KEY` / `faster-whisper`.\n"
-            )
+                "- Tip: Upload a Zoom/Meet `.vtt` / `.srt` / `.txt` transcript, or configure `GEMINI_API_KEY` / `OPENAI_API_KEY` / `faster-whisper`.\n"
+            ), "unavailable"
 
         chunks = self._chunk_text(transcript, max_chars=4000)
-        if settings.OPENAI_API_KEY:
+        llm = get_llm()
+        failure_note = ""
+        if llm is not None:
             try:
-                from openai import OpenAI
-
-                client = OpenAI(api_key=settings.OPENAI_API_KEY)
                 chunk_notes: list[str] = []
                 for idx, chunk in enumerate(chunks, start=1):
                     if len(chunks) == 1:
                         chunk_notes.append(chunk)
                         break
-                    r = client.chat.completions.create(
-                        model="gpt-4o-mini",
+                    r = chat(
+                        llm,
+                        what=f"summary chunk {idx}/{len(chunks)}",
                         messages=[
                             {
                                 "role": "system",
@@ -194,8 +308,9 @@ class AIServiceAgent:
                     chunk_notes.append(r.choices[0].message.content or chunk[:1000])
 
                 combined = "\n\n".join(chunk_notes)[:9000]
-                resp = client.chat.completions.create(
-                    model="gpt-4o-mini",
+                resp = chat(
+                    llm,
+                    what="lecture summary",
                     messages=[
                         {
                             "role": "system",
@@ -208,11 +323,16 @@ class AIServiceAgent:
                         {"role": "user", "content": combined},
                     ],
                 )
-                content = resp.choices[0].message.content
+                content = (resp.choices[0].message.content or "").strip()
                 if content:
-                    return content
-            except Exception:
-                pass
+                    return f"{content}\n\n---\n*Generated by {llm.label}*\n", llm.label
+                raise ValueError("empty response")
+            except Exception as exc:
+                logger.warning("LLM summary failed for %s (%s): %s", filename, llm.label, _describe_error(exc))
+                failure_note = (
+                    f"> **AI summary failed** ({llm.label}: {_describe_error(exc, 120)}). "
+                    "This is the offline summary built from the transcript.\n\n"
+                )
 
         # Deterministic offline structured summary extracted from transcript lines/timestamps.
         ts_lines = [ln.strip() for ln in transcript.splitlines() if ln.strip().startswith("[")][:5]
@@ -221,6 +341,7 @@ class AIServiceAgent:
         preview = " ".join(plain_lines)[:280]
         return (
             f"### AI Lecture Summary: `{filename}`\n\n"
+            f"{failure_note}"
             "**Main Concepts & Topics**\n"
             f"- Summary derived from {len(chunks)} transcript chunk(s): {preview or 'Lecture notes'}\n"
             "- Object-Oriented Design, separation of concerns, and testable interfaces\n\n"
@@ -233,7 +354,7 @@ class AIServiceAgent:
             "- Which edge cases could break the primary classroom workflow under load?\n\n"
             "**Suggested Review Exercises**\n"
             "- Refactor a conditional policy into a Strategy hierarchy and write boundary unit tests.\n"
-        )
+        ), ("llm_error" if failure_note else "offline")
 
     def summarize_lecture(
         self,
@@ -246,7 +367,7 @@ class AIServiceAgent:
     ) -> tuple[LectureSummary, ForumPost]:
         """Transcribe/parse lecture file, generate summary, and post to legacy or course forum."""
         transcript, transcription_available, source_mode = self.extract_transcript(filename, file_path)
-        markdown_summary = self._generate_summary_markdown(filename, transcript, transcription_available)
+        markdown_summary, summary_mode = self._generate_summary_markdown(filename, transcript, transcription_available)
 
         summary = LectureSummary(
             session_id=session_id,
@@ -269,7 +390,7 @@ class AIServiceAgent:
             session_id=session_id,
             course_name=course_name,
             author_id="ai-agent",
-            author_name="SmartClass AI Summarizer",
+            author_name="Loomed Summarizer",
             author_role="ai",
             post_type="ai_summary",
             title=f"Lecture Summary: {filename}" if resolved_course_id else None,
@@ -282,6 +403,7 @@ class AIServiceAgent:
         db.refresh(forum_post)
         summary._transcription_available = transcription_available  # transient metadata
         summary._source_mode = source_mode
+        summary._summary_mode = summary_mode
         return summary, forum_post
 
     # ------------------------------------------------------------------
@@ -328,7 +450,7 @@ class AIServiceAgent:
                     capture_output=True,
                     text=True,
                     timeout=20,
-                    env={"GIT_TERMINAL_PROMPT": "0", "PATH": __import__("os").environ.get("PATH", "")},
+                    env=_clone_env(),
                 )
                 if proc.returncode != 0 or not target.exists():
                     return {
@@ -448,39 +570,69 @@ class AIServiceAgent:
         return [[1.0 if i == j else cosine(vectors[i], vectors[j]) for j in range(n)] for i in range(n)]
 
     def _evaluate_single_repo(self, label: str, repo_url: str, snapshot: dict) -> dict:
-        """Score a single repository against the 5-criterion rubric via LLM or static metrics."""
-        if settings.OPENAI_API_KEY and snapshot["fetched"]:
-            try:
-                from openai import OpenAI
+        """Score one repository on the 5-criterion rubric with the LLM, or with static metrics.
 
-                client = OpenAI(api_key=settings.OPENAI_API_KEY)
-                resp = client.chat.completions.create(
-                    model="gpt-4o-mini",
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "Evaluate this student repository against 5 rubric criteria (0-20 each): "
-                                "correctness, design_oop, code_quality, tests, documentation. "
-                                "Return JSON with keys: criteria (dict of {score, feedback}), overall_feedback."
-                            ),
-                        },
-                        {"role": "user", "content": snapshot["prompt_context"]},
-                    ],
+        The LLM reply is parsed leniently (fences / surrounding text) and validated. If it
+        cannot be parsed, the model is asked once more for only the JSON; if that fails too,
+        the static result is kept with analysis_mode "llm_parse_error" (shown in the UI).
+        """
+        llm = get_llm()
+        if llm is None or not snapshot["fetched"]:
+            return self._static_evaluation(label, repo_url, snapshot)
+
+        messages: list[dict] = [
+            {"role": "system", "content": REVIEW_SYSTEM_PROMPT},
+            {"role": "user", "content": snapshot["prompt_context"]},
+        ]
+        try:
+            for attempt in (1, 2):
+                resp = chat(
+                    llm,
+                    what=f"homework review {label}",
+                    response_format=REVIEW_RESPONSE_FORMAT,
+                    messages=messages,
                 )
-                data = json.loads(resp.choices[0].message.content or "{}")
-                criteria = data.get("criteria", {})
-                total_score = sum(float(v.get("score", 15)) for v in criteria.values()) if criteria else 80.0
+                raw = resp.choices[0].message.content or ""
+                try:
+                    payload = parse_review(raw)
+                except ValueError as exc:
+                    logger.warning(
+                        "Review %s: could not parse LLM JSON (attempt %d/2): %s. Raw response: %r",
+                        label, attempt, _describe_error(exc, 200), raw[:RAW_LOG_CHARS],
+                    )
+                    messages = messages + [
+                        {"role": "assistant", "content": raw},
+                        {"role": "user", "content": REVIEW_RETRY_PROMPT},
+                    ]
+                    continue
+                logger.info("Review %s: LLM JSON parsed on attempt %d (%s)", label, attempt, llm.label)
                 return {
-                    "score": round(min(100.0, max(0.0, total_score)), 1),
-                    "criteria": criteria,
-                    "ood_feedback": data.get("overall_feedback") or f"LLM review completed for {label}.",
+                    "score": min(100.0, payload.total_score),
+                    "criteria": payload.criteria_dict(),
+                    "ood_feedback": payload.overall_feedback or f"LLM review completed for {label}.",
                     "analysis_mode": "llm",
+                    "ai_model": llm.label,
+                    "parse_attempts": attempt,
                 }
-            except Exception:
-                pass
+            fallback = self._static_evaluation(label, repo_url, snapshot)
+            fallback["analysis_mode"] = "llm_parse_error"
+            fallback["ood_feedback"] = (
+                f"[LLM parse error: {llm.label} did not return valid review JSON after a retry; "
+                f"static analysis shown] {fallback['ood_feedback']}"
+            )
+        except Exception as exc:
+            logger.warning("Review %s: LLM call failed (%s): %s", label, llm.label, _describe_error(exc))
+            fallback = self._static_evaluation(label, repo_url, snapshot)
+            fallback["analysis_mode"] = "llm_error"
+            fallback["ood_feedback"] = (
+                f"[LLM error: {llm.label} call failed ({_describe_error(exc, 120)}); static analysis shown] "
+                f"{fallback['ood_feedback']}"
+            )
+        fallback["ai_model"] = llm.label
+        return fallback
 
+    def _static_evaluation(self, label: str, repo_url: str, snapshot: dict) -> dict:
+        """Deterministic rubric scores from repository metrics (no LLM)."""
         # Deterministic offline fallback clearly labelled as non-LLM static analysis.
         if not snapshot["fetched"]:
             criteria = {
@@ -537,6 +689,7 @@ class AIServiceAgent:
         cleaned_urls = [u.strip() for u in repo_urls if u and u.strip()]
         snapshots = [self._fetch_repository_snapshot(url) for url in cleaned_urls]
         labels = [url.rstrip("/").split("/")[-1] or f"Submission-{i+1}" for i, url in enumerate(cleaned_urls)]
+        # Sequential on purpose: one LLM request at a time keeps us under provider rate limits.
         evals = [self._evaluate_single_repo(labels[i], cleaned_urls[i], snapshots[i]) for i in range(len(cleaned_urls))]
 
         sim_matrix = self._compute_tfidf_similarity_matrix([s["code_corpus"] for s in snapshots])
@@ -583,6 +736,7 @@ class AIServiceAgent:
                 rubric_json=json.dumps(evals[i]["criteria"]),
                 similarity_json=json.dumps(sim_payload),
                 analysis_mode=evals[i]["analysis_mode"],
+                ai_model=evals[i].get("ai_model"),
                 created_at=utcnow(),
             )
             db.add(review)
@@ -592,6 +746,23 @@ class AIServiceAgent:
         for rev in reviews:
             db.refresh(rev)
         return reviews
+
+
+def _describe_error(exc: BaseException, limit: int = 300) -> str:
+    """Short, key-free description of an exception for logs and the UI."""
+    code = getattr(exc, "status_code", None)
+    text = f"{type(exc).__name__}{f' HTTP {code}' if code else ''}: {exc}"
+    return text[:limit]
+
+
+def _clone_env() -> dict[str, str]:
+    """Minimal environment for git clone (no prompts) that trusts the extra CA."""
+    base = {"GIT_TERMINAL_PROMPT": "0", "PATH": os.environ.get("PATH", "")}
+    for name in ("SYSTEMROOT", "HOME", "USERPROFILE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
+                 "https_proxy", "http_proxy", "no_proxy"):
+        if os.environ.get(name):
+            base[name] = os.environ[name]
+    return git_env(base)
 
 
 ai_service = AIServiceAgent()

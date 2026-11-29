@@ -1,4 +1,4 @@
-# SmartClass AI - Comprehensive Technical Blueprint & Specification
+# Loomed - Comprehensive Technical Blueprint & Specification
 
 **Course:** Introduction to Software Engineering (Ex2)  
 **Authors:** Ron Perelman (212418735), Shlomo Tousieh Cohen (331294710)  

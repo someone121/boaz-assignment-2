@@ -1,4 +1,4 @@
-"""End-to-end integration tests for SmartClass AI REST APIs."""
+"""End-to-end integration tests for Loomed REST APIs."""
 
 from concurrent.futures import ThreadPoolExecutor
 

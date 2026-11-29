@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint and core session/auth endpoints for SmartClass AI."""
+"""FastAPI application entrypoint and core session/auth endpoints for Loomed."""
 
 from contextlib import asynccontextmanager
 import hashlib

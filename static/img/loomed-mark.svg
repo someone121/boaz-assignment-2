@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Loomed">
+  <defs>
+    <linearGradient id="loomed-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c08552"/>
+      <stop offset="1" stop-color="#8c5a3c"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#loomed-bg)"/>
+  <!-- Two weft threads woven behind the letter -->
+  <g stroke="#fff8f0" stroke-width="4" stroke-linecap="round" opacity="0.55">
+    <path d="M31 25 H48"/>
+    <path d="M31 35 H48"/>
+  </g>
+  <!-- The "L": one bold warp thread turning along the bottom -->
+  <path d="M22 14 V46 H46" fill="none" stroke="#fff8f0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

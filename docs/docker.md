@@ -1,6 +1,6 @@
 # Docker
 
-How SmartClass AI is packaged and run with Docker and Docker Compose.
+How Loomed is packaged and run with Docker and Docker Compose.
 
 See also: [backend.md](backend.md) · [frontend.md](frontend.md) · [../README.md](../README.md)
 
@@ -9,7 +9,7 @@ See also: [backend.md](backend.md) · [frontend.md](frontend.md) · [../README.m
 ## 1. Quick start
 
 ```bash
-cp .env.example .env          # optional: add OPENAI_API_KEY, change SECRET_KEY
+cp .env.example .env          # optional: add GEMINI_API_KEY, change SECRET_KEY
 docker compose up --build -d
 ```
 
@@ -21,8 +21,8 @@ Open `http://localhost:8000/`. Log in as the default lecturer `111111111` / `adm
 | Stop | `docker compose down` |
 | Restart (picks up code edits, see §4) | `docker compose restart` |
 | Rebuild after changing `requirements.txt` or `Dockerfile` | `docker compose up --build -d` |
-| Shell inside the container | `docker compose exec smartclass-app bash` |
-| Run the tests inside the container | `docker compose exec smartclass-app python -m pytest -q` |
+| Shell inside the container | `docker compose exec loomed-app bash` |
+| Run the tests inside the container | `docker compose exec loomed-app python -m pytest -q` |
 | Health check | `curl http://localhost:8000/api/health` |
 
 The first build takes several minutes: it downloads CPU-only PyTorch, Ultralytics and the YOLO weights. Later builds reuse the cached layers unless `requirements.txt` changes.
@@ -43,20 +43,23 @@ The first build takes several minutes: it downloads CPU-only PyTorch, Ultralytic
 | `mkdir -p /app/data /app/uploads /app/reports` | Mount points for the volumes. |
 | `EXPOSE 8000` + `CMD uvicorn app.main:app --host 0.0.0.0 --port 8000` | **One worker** (see §5). |
 
-In the container, uploaded classroom **images** and **videos** are processed by real YOLOv8n + ByteTrack (videos are sampled via OpenCV every `VIDEO_SAMPLE_INTERVAL_SECONDS` seconds, reporting `detector_mode: "yolo_video"`). `ffmpeg` and `git` are installed for audio extraction and GitHub homework cloning. **Audio/video transcription in Docker requires `OPENAI_API_KEY`** (Whisper API), as `faster-whisper` is not bundled in `requirements.txt` to keep the image lean; `.vtt`/`.srt`/`.txt` transcripts work offline.
+In the container, uploaded classroom **images** and **videos** are processed by real YOLOv8n + ByteTrack (videos are sampled via OpenCV every `VIDEO_SAMPLE_INTERVAL_SECONDS` seconds, reporting `detector_mode: "yolo_video"`). `ffmpeg` and `git` are installed for audio extraction and GitHub homework cloning. **Audio/video transcription in Docker requires an AI key**: `GEMINI_API_KEY` (Gemini audio input, the default) or `OPENAI_API_KEY` with `AI_PROVIDER=openai` (Whisper API). `faster-whisper` is not bundled in `requirements.txt`, to keep the image lean; `.vtt`/`.srt`/`.txt` transcripts work offline.
+
+**Extra CA (TLS-inspecting proxy).** Put the CA in `certs/extra-ca.crt` (gitignored) before building. The Dockerfile copies `certs/` into the system trust store (`update-ca-certificates`) and sets `PIP_CERT`, `REQUESTS_CA_BUNDLE` and `SSL_CERT_FILE` to the system bundle. So `pip` during the build, the AI client (Gemini/OpenAI) and `git clone` for homework reviews all trust it at runtime. TLS verification is never disabled.
 
 ---
 
 ## 3. Compose ([docker-compose.yml](../docker-compose.yml))
 
-One service, `smartclass-app` (container name `smartclass_ai`), on port **8000:8000**, with `restart: unless-stopped`.
+One service, `loomed-app` (container name `loomed`), on port **8000:8000**, with `restart: unless-stopped`.
 
 ### Environment
 
 | Variable | Value in compose | Change it by |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `sqlite:///./data/smartclass.db` (inside the `data` volume) | editing compose |
-| `OPENAI_API_KEY` | `${OPENAI_API_KEY:-}` | setting it in `.env` (required in Docker for audio/video Whisper transcription & LLM reviews) |
+| `AI_PROVIDER`, `GEMINI_API_KEY`, `AI_MODEL` | `${...:-}` | setting them in `.env`. With `GEMINI_API_KEY` set, Gemini handles summaries, reviews and audio/video transcription |
+| `OPENAI_API_KEY` | `${OPENAI_API_KEY:-}` | setting it in `.env` (optional alternative; used with `AI_PROVIDER=openai`, including Whisper transcription) |
 | `SECRET_KEY` | `${SECRET_KEY:-supersecret_kiss_key}` | setting it in `.env` |
 | `PUBLIC_BASE_URL` | `${PUBLIC_BASE_URL:-}` | setting it in `.env` (e.g. `http://192.168.1.42:8000`) so QRs use LAN IP while lecturer uses `localhost` for webcam |
 | `DEMO_MODE` | *(unset / false)* | set `DEMO_MODE=true` to return preview numbers on empty session reports |

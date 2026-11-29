@@ -1,1 +1,1 @@
-"""Service layer package for SmartClass AI."""
+"""Service layer package for Loomed."""

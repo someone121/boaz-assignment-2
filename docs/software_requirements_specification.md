@@ -1,6 +1,6 @@
 # Software Requirements Specification (SRS)
 
-## SmartClass AI - Next Generation Classroom Management & Learning Tool
+## Loomed - Next Generation Classroom Management & Learning Tool
 
 **Version:** 1.0.0
 
@@ -14,7 +14,7 @@
 
 ### 1.1 Purpose
 
-This document specifies the software requirements for **SmartClass AI**, a KISS-oriented web application designed to automate physical classroom attendance tracking, enable frictionless student interaction via temporary QR tokens, and leverage LLMs for lecture summarization and assignment reviews.
+This document specifies the software requirements for **Loomed**, a KISS-oriented web application designed to automate physical classroom attendance tracking, enable frictionless student interaction via temporary QR tokens, and leverage LLMs for lecture summarization and assignment reviews.
 
 ### 1.2 Scope
 

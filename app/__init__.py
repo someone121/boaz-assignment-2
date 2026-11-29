@@ -1,1 +1,1 @@
-"""SmartClass AI backend package."""
+"""Loomed backend package."""

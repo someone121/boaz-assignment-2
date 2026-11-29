@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models defining the SmartClass AI SQLite schema."""
+"""SQLAlchemy ORM models defining the Loomed SQLite schema."""
 
 from datetime import datetime, timezone
 from typing import Optional
@@ -290,5 +290,8 @@ class HomeworkReview(Base):
     comparative_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     rubric_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     similarity_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # "llm" | "static_non_llm" | "llm_parse_error" | "llm_error"
     analysis_mode: Mapped[str] = mapped_column(String(30), nullable=False, default="static_non_llm")
+    # "<provider> / <model>" whenever an LLM was involved (e.g. "gemini / gemini-3.5-flash-lite").
+    ai_model: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
