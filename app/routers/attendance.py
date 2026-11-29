@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.schemas import CheckInSubmitRequest, CheckInTriggerRequest
 from app.services.attendance_service import attendance_manager
+from app.services.uploads import FRAME_UPLOAD, PHOTO_UPLOAD, read_validated
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/attendance", tags=["Attendance"])
@@ -20,12 +21,12 @@ async def ingest_attendance_frame(
     db: Session = Depends(get_db),
 ) -> dict:
     """Ingest a classroom image or video, run YOLO + ByteTrack, and update dwell times."""
-    frame_bytes = await file.read()
+    upload = await read_validated(file, FRAME_UPLOAD, "classroom frame or video", media_needs="video")
     return attendance_manager.process_frame(
         db=db,
         session_id=session_id,
-        frame_bytes=frame_bytes,
-        filename=file.filename or "frame.jpg",
+        frame_bytes=upload.data,
+        filename=upload.filename,
         interval_seconds=interval_seconds,
     )
 
@@ -35,10 +36,8 @@ async def count_people_in_photo(
     file: UploadFile = File(...),
 ) -> dict:
     """Count people in a single class photo and return bounding boxes + annotated image."""
-    image_bytes = await file.read()
-    return attendance_manager.tracker.count_photo_with_boxes(
-        image_bytes, filename=file.filename or "photo.jpg"
-    )
+    upload = await read_validated(file, PHOTO_UPLOAD, "class photo")
+    return attendance_manager.tracker.count_photo_with_boxes(upload.data, filename=upload.filename)
 
 
 @router.post("/checkin/trigger")

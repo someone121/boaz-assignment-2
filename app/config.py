@@ -75,6 +75,13 @@ class Settings:
     )
     # Clone github.com/<owner>/<repo> from <dir>/<owner>/<repo>.git instead (offline test repos).
     REPO_MIRROR_DIR: str = os.getenv("LOOMED_REPO_MIRROR_DIR", "").strip()
+    # The fake person detector may run ONLY when YOLO cannot load AND this is set (tests, demos without
+    # YOLO). Its results are labelled detector_mode "mock" and the UI marks them as not a real count.
+    ALLOW_MOCK_DETECTOR: bool = os.getenv("ALLOW_MOCK_DETECTOR", "").strip().lower() in {"1", "true", "yes"}
+    # Upload size limits (MB): photos, audio/video recordings, documents (.xlsx/.csv/.vtt/.srt/.txt/.md).
+    MAX_IMAGE_UPLOAD_MB: float = float(os.getenv("MAX_IMAGE_UPLOAD_MB", "20"))
+    MAX_MEDIA_UPLOAD_MB: float = float(os.getenv("MAX_MEDIA_UPLOAD_MB", "1024"))
+    MAX_DOCUMENT_UPLOAD_MB: float = float(os.getenv("MAX_DOCUMENT_UPLOAD_MB", "10"))
 
     def ai_provider(self) -> str:
         """The active AI provider ("gemini" / "openai"), or "" when no usable key is configured."""

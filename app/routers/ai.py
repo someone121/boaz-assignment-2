@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models import HomeworkReview, LectureSummary
 from app.schemas import HomeworkReviewRequest
 from app.services.ai_service import ai_service
+from app.services.uploads import LECTURE_UPLOAD, read_validated
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/ai", tags=["AI"])
@@ -54,10 +55,12 @@ async def summarize_lecture_recording(
     db: Session = Depends(get_db),
 ) -> dict:
     """Upload a lecture recording/transcript, generate AI summary, and publish to forum."""
+    # Validated before anything is saved or posted: a rejected file never reaches the forum.
+    upload = await read_validated(file, LECTURE_UPLOAD, "lecture recording or transcript")
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    filename = file.filename or "lecture_recording.mp4"
+    filename = upload.filename
     saved_path = UPLOADS_DIR / filename
-    saved_path.write_bytes(await file.read())
+    saved_path.write_bytes(upload.data)
 
     # Off the event loop: an LLM summary can take a minute or more, and WebSockets must keep flowing.
     summary, forum_post = await run_in_threadpool(

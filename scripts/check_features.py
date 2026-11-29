@@ -294,12 +294,15 @@ def check_review_mock(browser: Browser) -> str:
     by = {r["submission_label"]: r for r in reviews}
     flagged = sorted(k for k, r in by.items() if r["similarity"]["flagged"])
     sim = by["average-pricing"]["similarity"]["max_similarity"]
+    tier = by["average-pricing"]["similarity"].get("tier")
+    others = max(r["similarity"]["max_similarity"] for k, r in by.items() if k not in flagged)
     assert rows == 5 and all(r["analysis_mode"] == "llm" for r in reviews), (rows, [r["analysis_mode"] for r in reviews])
     assert flagged == ["average-pricing", "average-pricing-copy"], f"flagged={flagged}"
     assert by["good-pricing"]["score"] > by["no-readme-pricing"]["score"], "good repo did not outscore the no-README repo"
     scores = {k: r["score"] for k, r in by.items()}
     pct = {k: r["similarity"]["percentile"] for k, r in by.items()}
-    return f"5 rows in UI, all mock / mock-llm; scores {scores}; percentiles {pct}; flagged only the near-copies (cosine {sim})"
+    return (f"5 rows in UI, all mock / mock-llm; scores {scores}; percentiles {pct}; only the near-copies flagged "
+            f"({sim}, {tier}); highest other pair {others}")
 
 
 # ---------------------------------------------------------------- 7. forum live update
@@ -380,6 +383,7 @@ def check_wrong_files(browser: Browser) -> str:
                 f"(transcription_available={api_summary.json().get('transcription_available') if api_summary.status_code < 400 else '-'}); "
                 f"text-as-.jpg photo -> API {photo.status_code} {photo.text[:80]!r}; UI toast \"{ui_photo}\" result \"{shown}\"")
     assert api_summary.status_code >= 400, "BUG: the API accepts a .exe lecture upload and posts a summary to the forum. " + evidence
+    assert photo.status_code == 400, "BUG: an unreadable photo gets a count. " + evidence
     return evidence
 
 

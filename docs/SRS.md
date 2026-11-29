@@ -13,6 +13,13 @@ This SRS defines the functional, non-functional, interface, and traceability req
 ### 1.2 Scope
 Loomed operates as a single-process FastAPI server with an embedded SQLite database and a zero-build mobile/desktop web frontend. It covers automated attendance (F1), real-time/offline forum & suggestions (F2), instant polls (F3), lecture video/transcript summarization (F4), and comparative homework code review (F5).
 
+### 1.3 Out of Scope / Future Work
+These were found missing during end-to-end testing with invented data and are deliberately **not** requirements of this version:
+
+- **Late attendance status.** Attendance is Present / not present (camera dwell time or QR self check-in). There is no "late" status or late threshold; the check-in time is stored and exported, so lateness can be derived later.
+- **Gradebook.** There is no per-student grade record or weighted final grade. Quiz answers (correct / incorrect) and homework review scores are stored separately and are not combined.
+- **More than one lecturer per course.** A course has a single lecturer; other lecturers are refused in its forum (403).
+
 ---
 
 ## 2. Overall Description
@@ -59,6 +66,7 @@ Loomed operates as a single-process FastAPI server with an embedded SQLite datab
 ### F5: Homework Comparative Review
 - **FR-5.1:** `POST /api/ai/review-homework` shall shallow-clone valid GitHub URLs (`git clone --depth 1`) into a temp directory and inspect README, file tree, LOC, and test files.
 - **FR-5.2:** Each repo shall be scored against a 5-criterion rubric (`correctness`, `design_oop`, `code_quality`, `tests`, `documentation`) via LLM or deterministic `[Non-LLM Static Analysis]`.
+- **FR-5.2a:** Code similarity shall be computed on normalized code: comments and whitespace removed, identifiers and literals replaced by placeholders (keywords and operators kept), compared as TF-IDF over token 4-grams. Pairs at or above 0.85 are flagged "likely copy"; 0.70-0.85 are marked "possible similarity, review".
 - **FR-5.5:** LLM review output shall be parsed leniently (code fences and surrounding text removed) and validated, with scores clamped to 0-20. After one failed retry, the review shall keep the static result, be marked `llm_parse_error` visibly in the UI, and log the raw reply (truncated). Successful LLM reviews and summaries shall show the `provider / model` that produced them.
 - **FR-5.3:** Within a batch, the system shall compute pairwise TF-IDF cosine similarity, flag high similarity (`>= 0.85`), compute cohort percentiles, and generate comparative notes without leaking peer code.
 - **FR-5.4:** Students shall submit their own repo URL and view their own reviews (`GET /api/ai/reviews?student_id=...`).
@@ -75,6 +83,7 @@ Loomed operates as a single-process FastAPI server with an embedded SQLite datab
 - **NFR-3 (Availability for Demo):** Offline fallbacks exist for AI summaries (`.vtt`/`.srt`/static), homework analysis (`[Non-LLM Static Analysis]`), forum posting (`localStorage` queue), and photo/video attendance.
 - **NFR-5 (AI Provider Resilience):** AI calls shall retry with exponential backoff on HTTP 429/503 (at most 4 attempts), and homework reviews shall run sequentially.
 - **NFR-6 (Secrets & TLS):** AI keys shall be read only from the environment or `.env` (gitignored), never hard-coded or logged. Outbound TLS (AI client, `git`, `pip`) shall trust an optional extra CA (`certs/extra-ca.crt`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`) in addition to the default roots, and never disable verification.
+- **NFR-7 (Upload Validation):** Every upload endpoint (lecture, attendance photo/video, quiz Excel, roster) shall check, server-side and before saving or posting anything: an extension allowlist identical to the UI's (415 otherwise), a size limit (400), and the content (Pillow/OpenCV for images, file signature + ffprobe for audio/video, openpyxl for .xlsx, no binary data in text; 400). An image or video that cannot be decoded shall return 400 "Invalid or unreadable image" and never a count. The mock person detector may run only when YOLO cannot load and `ALLOW_MOCK_DETECTOR` is set; its results are labelled `detector_mode: "mock"` and shown in the UI as "Demo detector — not a real count".
 - **NFR-4 (Privacy & Security Limits):** No biometric face embeddings or national ID numbers are required. Because this is a classroom demo, auth state lives in `localStorage` without signed session cookies; server-side role checks enforce course forum access and course reassignment (`backend.md §5`).
 
 ---

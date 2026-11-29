@@ -7,7 +7,6 @@ import base64
 from collections import Counter
 import json
 import logging
-import math
 import os
 from pathlib import Path
 import re
@@ -22,6 +21,12 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import Course, ForumPost, HomeworkReview, LectureSession, LectureSummary, utcnow
 from app.services.llm import LLM, call_with_backoff, chat, get_llm
+from app.services.code_similarity import (
+    LIKELY_COPY_THRESHOLD,
+    REVIEW_THRESHOLD,
+    similarity_matrix,
+    similarity_tier,
+)
 from app.services.llm_json import REVIEW_RESPONSE_FORMAT, RUBRIC_KEYS, parse_review
 from app.services.tls import git_env
 
@@ -548,40 +553,12 @@ class AIServiceAgent:
 
     @staticmethod
     def _compute_tfidf_similarity_matrix(corpora: list[str]) -> list[list[float]]:
-        """Compute pairwise cosine similarity using pure-Python TF-IDF on code tokens."""
-        n = len(corpora)
-        if n == 0:
-            return []
-        tokenized = [re.findall(r"[A-Za-z_][A-Za-z0-9_]{1,}", c.lower()) for c in corpora]
-        df: Counter[str] = Counter()
-        for toks in tokenized:
-            for term in set(toks):
-                df[term] += 1
+        """Pairwise cosine similarity on normalized code (see app/services/code_similarity.py).
 
-        vectors: list[dict[str, float]] = []
-        for toks in tokenized:
-            if not toks:
-                vectors.append({})
-                continue
-            tf = Counter(toks)
-            total = len(toks)
-            vec = {
-                term: (cnt / total) * (math.log((n + 1) / (df[term] + 1)) + 1.0)
-                for term, cnt in tf.items()
-            }
-            vectors.append(vec)
-
-        def cosine(a: dict[str, float], b: dict[str, float]) -> float:
-            if not a or not b:
-                return 0.0
-            dot = sum(val * b.get(k, 0.0) for k, val in a.items())
-            norm_a = math.sqrt(sum(v * v for v in a.values()))
-            norm_b = math.sqrt(sum(v * v for v in b.values()))
-            if norm_a == 0.0 or norm_b == 0.0:
-                return 0.0
-            return round(dot / (norm_a * norm_b), 3)
-
-        return [[1.0 if i == j else cosine(vectors[i], vectors[j]) for j in range(n)] for i in range(n)]
+        Comments and whitespace are ignored and identifiers/literals are replaced by placeholders
+        before TF-IDF over token n-grams, so renaming variables does not hide a copy.
+        """
+        return similarity_matrix(corpora) if corpora else []
 
     def _evaluate_single_repo(self, label: str, repo_url: str, snapshot: dict) -> dict:
         """Score one repository on the 5-criterion rubric with the LLM, or with static metrics.
@@ -717,16 +694,19 @@ class AIServiceAgent:
             percentile = round((below_or_equal / n) * 100, 1) if n else 100.0
             peers = [(labels[j], sim_matrix[i][j]) for j in range(n) if j != i]
             max_sim = max((sim for _, sim in peers), default=0.0)
-            flagged = max_sim >= 0.85
+            tier = similarity_tier(max_sim)
+            flagged = tier == "likely_copy"
+            closest = max(peers, key=lambda p: p[1])[0] if peers else None
 
             if n == 1:
                 comparative = f"Single submission evaluated ({score}/100). Submit multiple repos to unlock cohort percentiles and similarity checks."
             else:
-                flag_note = (
-                    f" High similarity warning (max cosine={max_sim:.2f})."
-                    if flagged
-                    else f" Originality check clear (max cosine={max_sim:.2f})."
-                )
+                flag_note = {
+                    "likely_copy": f" Likely copy of {closest} (similarity {max_sim:.2f} >= {LIKELY_COPY_THRESHOLD}).",
+                    "review": f" Possible similarity with {closest}: review ({max_sim:.2f}, "
+                              f"{REVIEW_THRESHOLD}-{LIKELY_COPY_THRESHOLD}).",
+                    "none": f" Originality check clear (max similarity {max_sim:.2f}).",
+                }[tier]
                 comparative = (
                     f"Cohort rank: {percentile}th percentile out of {n} submissions "
                     f"(score {score}/100 vs cohort avg {round(sum(all_scores)/n, 1)}).{flag_note}"
@@ -734,9 +714,13 @@ class AIServiceAgent:
 
             sim_payload = {
                 "max_similarity": max_sim,
-                "flagged": flagged,
+                "flagged": flagged,  # likely copy (>= 0.85)
+                "tier": tier,  # "likely_copy" | "review" (0.70-0.85) | "none"
+                "closest_peer": closest,
                 "percentile": percentile,
-                "peer_similarities": [{"label": lbl, "similarity": sim} for lbl, sim in peers],
+                "peer_similarities": [
+                    {"label": lbl, "similarity": sim, "tier": similarity_tier(sim)} for lbl, sim in peers
+                ],
             }
 
             review = HomeworkReview(

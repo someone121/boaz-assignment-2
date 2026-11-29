@@ -12,6 +12,9 @@ import {
 } from "./ui.js";
 import { SmartClassSocket } from "./ws.js";
 
+// Shown whenever a count comes from the demo (mock) person detector instead of YOLO.
+const MOCK_DETECTOR_BADGE = "Demo detector — not a real count";
+
 const currentUser = JSON.parse(localStorage.getItem("smartclass_user") || "null");
 if (!currentUser || currentUser.role !== "lecturer") {
   window.location.replace("/");
@@ -617,8 +620,19 @@ function renderHomeworkReviews(reviews) {
             </td>
             <td class="py-3 px-3.5 align-top whitespace-nowrap">
               <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                flagged ? "bg-rose-100 text-rose-800" : "bg-[#fff8f0] text-[#8c5a3c]"
+                flagged
+                  ? "bg-rose-100 text-rose-800"
+                  : sim.tier === "review"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-[#fff8f0] text-[#8c5a3c]"
               }">${(maxSim * 100).toFixed(0)}%${flagged ? " ⚠" : ""}</span>
+              ${
+                flagged || sim.tier === "review"
+                  ? `<div class="text-[10px] mt-1 ${flagged ? "text-rose-800" : "text-amber-800"}">${
+                      flagged ? "Likely copy of" : "Review: similar to"
+                    } ${escapeHtml(sim.closest_peer || "another submission")}</div>`
+                  : ""
+              }
             </td>
             <td class="py-3 px-3.5 text-[#4b2e2b]/90 leading-relaxed">
               <div class="mb-1">${rubricHtml}</div>
@@ -775,7 +789,11 @@ function setupAttendance() {
     }
     try {
       const res = await api.uploadAttendanceFrame(state.sessionId, file, file.name, 5);
-      showToast(`Processed ${file.name}: ${res.detected_count} person(s) detected.`, "success");
+      if (res.detector_mode === "mock") {
+        showToast(`${MOCK_DETECTOR_BADGE}: processed ${file.name} with placeholder detections.`, "warning");
+      } else {
+        showToast(`Processed ${file.name}: ${res.detected_count} person(s) detected.`, "success");
+      }
       attInput.value = "";
       attLabel.textContent = "Choose Frame / Video";
       await refreshAttendanceTable();
@@ -850,7 +868,13 @@ function setupAttendance() {
       const resultBox = document.getElementById("count-photo-result");
       const img = document.getElementById("count-photo-img");
       document.getElementById("count-photo-summary").textContent = `Detected: ${res.count} student(s)`;
-      document.getElementById("count-photo-mode").textContent = res.detector_mode;
+      const modeEl = document.getElementById("count-photo-mode");
+      if (res.detector_mode === "mock") {
+        // The demo detector runs only when YOLO is unavailable and explicitly allowed: never a real count.
+        modeEl.innerHTML = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-sans font-bold">${escapeHtml(MOCK_DETECTOR_BADGE)}</span>`;
+      } else {
+        modeEl.textContent = res.detector_mode;
+      }
       if (res.annotated_image_base64) {
         img.src = res.annotated_image_base64;
         img.classList.remove("hidden");
@@ -858,7 +882,11 @@ function setupAttendance() {
         img.classList.add("hidden");
       }
       resultBox.classList.remove("hidden");
-      showToast(`Counted ${res.count} student(s) in photo.`, "success");
+      if (res.detector_mode === "mock") {
+        showToast(`${MOCK_DETECTOR_BADGE}: ${res.count} is a placeholder.`, "warning");
+      } else {
+        showToast(`Counted ${res.count} student(s) in photo.`, "success");
+      }
     } catch (err) {
       showToast(err.friendlyMessage || "Photo counting failed", "error");
     }

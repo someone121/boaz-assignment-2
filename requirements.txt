@@ -8,6 +8,8 @@ openpyxl>=3.1.5
 pandas>=2.2.0
 ultralytics>=8.3.0
 opencv-python-headless>=4.10.0
+# Image upload validation (already pulled in by ultralytics; listed so tests and validation never lack it).
+pillow>=10.0
 openai>=1.50.0
 pytest>=8.3.0
 httpx>=0.27.0

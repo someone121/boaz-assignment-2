@@ -3,10 +3,11 @@
 import csv
 import io
 
-from tests.conftest import start_session
+from tests.conftest import image_bytes, start_session
 
 
-def _send_frame(client, session_id, name="room.jpg", payload=b"fake-jpeg-bytes"):
+def _send_frame(client, session_id, name="room.jpg", payload=None):
+    payload = payload or image_bytes()
     res = client.post(
         "/api/attendance/frame",
         data={"session_id": session_id, "interval_seconds": "5"},
@@ -50,7 +51,7 @@ def test_report_for_unknown_session_is_404(client):
 def test_frame_uses_mock_tracker_and_accumulates(client):
     session_id = start_session(client)
     first = _send_frame(client, session_id)
-    assert first["detector_mode"] == "mock_yolo_bytetrack"
+    assert first["detector_mode"] == "mock"
     assert first["detected_count"] >= 3
 
     _send_frame(client, session_id)

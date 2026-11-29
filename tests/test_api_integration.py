@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import openpyxl
 
+from tests.conftest import image_bytes
+
 
 def test_full_classroom_workflow(client, tmp_path):
     """Verify health, auth, session, attendance CSV, quiz, poll, forum, and AI endpoints."""
@@ -28,7 +30,7 @@ def test_full_classroom_workflow(client, tmp_path):
     frame_res = client.post(
         "/api/attendance/frame",
         data={"session_id": session_id, "interval_seconds": "5"},
-        files={"file": ("room.jpg", b"fake-jpeg-bytes", "image/jpeg")},
+        files={"file": ("room.jpg", image_bytes(), "image/jpeg")},
     )
     assert frame_res.status_code == 200
     assert frame_res.json()["detected_count"] >= 3
